@@ -114,6 +114,22 @@
             Copy board as JSON
           </button>
         </details>
+        <details class="file-options">
+          <summary>Your data</summary>
+          <p id="data-status" class="file-hint">Saved on this device.</p>
+          <button id="export-data" class="secondary-button" type="button">
+            Export my data
+          </button>
+          <button id="import-data" class="secondary-button" type="button">
+            Import my data
+          </button>
+          <input
+            id="import-data-file"
+            type="file"
+            accept=".json,application/json"
+            hidden
+          />
+        </details>
       </footer>
     </aside>
     <div id="menu-backdrop" class="menu-backdrop"></div>

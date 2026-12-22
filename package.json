@@ -10,12 +10,13 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "node --test \"tests/**/*.test.ts\"",
+    "test": "node --disable-warning=ExperimentalWarning --test \"tests/**/*.test.ts\"",
     "check": "tsc && prettier --check . && npm test",
     "format": "prettier --write",
     "sdp": "node bin/sdp.ts",
     "fetch-sources": "node bin/fetch-sources.ts",
-    "draft-keys": "node bin/draft-keys.ts"
+    "draft-keys": "node bin/draft-keys.ts",
+    "api": "node --disable-warning=ExperimentalWarning server/main.ts"
   },
   "devDependencies": {
     "@types/node": "^22.18.0",

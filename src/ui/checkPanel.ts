@@ -9,6 +9,7 @@ import {
   type RuleResult,
 } from '../simulation/answerKey.ts';
 import { element, section } from './dom.ts';
+import { readItem, writeItem } from './userStore.ts';
 
 const MARK: Record<RuleResult['verdict'], string> = {
   right: '✓',
@@ -17,23 +18,10 @@ const MARK: Record<RuleResult['verdict'], string> = {
   blank: '–',
 };
 
-const RULES_KEY = (id: string) => `sdp:rules:${id}`;
-
-function loadOwnRules(id: string): Rule[] {
-  try {
-    return JSON.parse(localStorage.getItem(RULES_KEY(id)) ?? '[]');
-  } catch {
-    return [];
-  }
-}
-
-function saveOwnRules(id: string, rules: Rule[]): void {
-  try {
-    localStorage.setItem(RULES_KEY(id), JSON.stringify(rules));
-  } catch {
-    // Storage full or off: the rules last until reload.
-  }
-}
+/** Your rules are saved in this browser at once, and synced. */
+const loadOwnRules = (id: string) => readItem<Rule[]>(`rules:${id}`) ?? [];
+const saveOwnRules = (id: string, rules: Rule[]) =>
+  writeItem(`rules:${id}`, rules.length ? rules : null);
 
 function button(text: string, className: string, onClick: () => void) {
   const b = element('button', className, text);

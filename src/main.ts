@@ -48,6 +48,13 @@ import { renderLesson } from './ui/lesson.ts';
 import { renderLibrary } from './ui/library.ts';
 import { renderLinkCard, renderReading } from './ui/reading.ts';
 import { checkSection } from './ui/checkPanel.ts';
+import {
+  exportData,
+  importData,
+  startSyncing,
+  syncState,
+  watch,
+} from './ui/userStore.ts';
 import type { AnswerKey } from './simulation/answerKey.ts';
 import {
   keyUrl,
@@ -183,6 +190,11 @@ const dropZone = document.querySelector<HTMLElement>('#drop-zone')!;
 const exportButton = document.querySelector<HTMLElement>('#export-board')!;
 const importButton = document.querySelector<HTMLElement>('#import-board')!;
 const importInput = document.querySelector<HTMLInputElement>('#import-file')!;
+const dataStatus = document.querySelector<HTMLElement>('#data-status')!;
+const exportDataButton = document.querySelector<HTMLElement>('#export-data')!;
+const importDataButton = document.querySelector<HTMLElement>('#import-data')!;
+const importDataInput =
+  document.querySelector<HTMLInputElement>('#import-data-file')!;
 const cableToolbarElement =
   document.querySelector<HTMLElement>('#cable-toolbar')!;
 
@@ -1863,6 +1875,53 @@ resize();
 if (isPhoneLayout()) {
   legend.open = false;
 }
+
+/** Where your notes, rules and progress stand: synced, or only here. */
+function showDataStatus(): void {
+  const status = syncState();
+  dataStatus.textContent =
+    status.state === 'synced'
+      ? `Notes, rules and progress synced at ${new Date(status.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`
+      : status.state === 'syncing'
+        ? 'Syncing…'
+        : 'Saved on this device only: no server to sync with right now.';
+}
+watch((arrived) => {
+  showDataStatus();
+  // Another device's notes or steps: show them, unless you're typing here.
+  if (arrived && currentReading && !drawer.contains(document.activeElement)) {
+    drawerShowing = '';
+    syncDrawer();
+  }
+});
+showDataStatus();
+startSyncing();
+
+exportDataButton.addEventListener('click', () => {
+  const url = URL.createObjectURL(
+    new Blob([exportData()], { type: 'application/json' }),
+  );
+  const fileName = `system-design-data-${new Date().toISOString().slice(0, 10)}.json`;
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  showToast(`Exported “${fileName}”`);
+});
+importDataButton.addEventListener('click', () => importDataInput.click());
+importDataInput.addEventListener('change', async () => {
+  const [file] = importDataInput.files ?? [];
+  importDataInput.value = '';
+  if (!file) return;
+  const merged = importData(await file.text());
+  showToast(
+    merged === null
+      ? `"${file.name}" isn't an export of your data.`
+      : `Imported ${merged} ${merged === 1 ? 'change' : 'changes'} from "${file.name}".`,
+    { error: merged === null },
+  );
+});
 
 const startHash = decodeURIComponent(location.hash.slice(1));
 openTemplate(startHash);

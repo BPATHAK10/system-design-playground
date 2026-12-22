@@ -114,6 +114,23 @@ npm run sdp -- import-terraform ./infra
 With Docker: `docker build -t system-design . && docker run -p 8080:80 system-design`
 serves the app; `docker build --target cli -t sdp .` makes the command-line tool.
 
+## Your data: notes, rules and progress
+
+Everything you write or reveal is saved in the browser at once, and synced to
+a small API that keeps it in one SQLite file (`server/`, Node's built-in
+`node:sqlite`, no dependencies). A sync sends what changed and gets back
+everything; the newer change to each item wins, so a laptop and a phone stay
+in step. With no API (stopped, offline, or a plain static build) nothing is
+lost: it syncs next time. **Your data** in the sidebar shows where things
+stand, and **Export my data** / **Import my data** save and merge a JSON copy.
+
+- `docker compose -f compose.dev.yaml up` runs the API beside the dev server;
+  its data is a Docker volume, kept by `down` and removed by `down -v`.
+- Without Docker: `npm run api` (data in `data/sdp.sqlite`), then
+  `API_URL=http://localhost:8787 npm run dev`.
+
+The API has no login of its own: keep it behind one (see _Publishing_).
+
 ## How the simulation works
 
 Deliberately simple, so every number can be explained:

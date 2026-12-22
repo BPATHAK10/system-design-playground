@@ -7,26 +7,12 @@ import {
 } from '../content/library.ts';
 import type { Block, Inline, ListItem } from '../sources/article.ts';
 import { element, section } from './dom.ts';
+import { readItem, writeItem } from './userStore.ts';
 
-const NOTE_KEY = (id: string) => `sdp:notes:${id}`;
-
-/** Notes stay in this browser for now. */
-function readNote(id: string): string {
-  try {
-    return localStorage.getItem(NOTE_KEY(id)) ?? '';
-  } catch {
-    return '';
-  }
-}
-
-function writeNote(id: string, text: string): void {
-  try {
-    if (text.trim()) localStorage.setItem(NOTE_KEY(id), text);
-    else localStorage.removeItem(NOTE_KEY(id));
-  } catch {
-    // Storage may be full or turned off; the note then lasts until reload.
-  }
-}
+/** Notes are saved in this browser at once, and synced. */
+const readNote = (id: string) => readItem<string>(`notes:${id}`) ?? '';
+const writeNote = (id: string, text: string) =>
+  writeItem(`notes:${id}`, text.trim() ? text : null);
 
 function notesField(id: string): HTMLElement {
   const box = document.createElement('textarea');
@@ -149,8 +135,8 @@ export function renderBlocks(
   });
 }
 
-// How many steps of each question have been revealed, by reading.
-const revealed = new Map<string, number>();
+// How many steps of each question have been revealed, kept with your data.
+const revealedKey = (id: string) => `revealed:${id}`;
 
 /**
  * A reading in the drawer. A question shows its introduction, then reveals
@@ -166,7 +152,7 @@ export function renderReading(
 ): void {
   const question = reading.kind === 'question';
   const shown = question
-    ? (revealed.get(reading.id) ?? 0)
+    ? (readItem<number>(revealedKey(reading.id)) ?? 0)
     : reading.sections.length;
   const credit = element('p', 'reading-credit');
   credit.append(
@@ -199,7 +185,7 @@ export function renderReading(
     );
     reveal.setAttribute('type', 'button');
     reveal.addEventListener('click', () => {
-      revealed.set(reading.id, shown + 1);
+      writeItem(revealedKey(reading.id), shown + 1);
       renderReading(container, reading, readingUrl, onBoard, check);
       // Keep the new step in view, not the top of the reading.
       container.querySelectorAll('.drawer-section')[shown]?.scrollIntoView({
@@ -222,7 +208,7 @@ export function renderReading(
     );
     again.setAttribute('type', 'button');
     again.addEventListener('click', () => {
-      revealed.delete(reading.id);
+      writeItem(revealedKey(reading.id), null);
       renderReading(container, reading, readingUrl, onBoard, check);
     });
     children.push(again);
