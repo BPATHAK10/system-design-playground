@@ -37,10 +37,12 @@ import {
   AVERAGE_DAY,
   BUSY_AT,
   computeLoad,
+  SPIKE_TIMES,
   WORST_DAY,
   describeUsers,
   usersOf,
   USER_LEVELS,
+  type Scenario,
 } from './simulation/load.ts';
 import { renderLesson } from './ui/lesson.ts';
 import { renderNutshell } from './ui/nutshell.ts';
@@ -110,6 +112,11 @@ const copyJsonButton = document.querySelector<HTMLElement>('#copy-json')!;
 const flowToggle = document.querySelector<HTMLInputElement>('#flow-toggle')!;
 const worstToggle = document.querySelector<HTMLInputElement>('#worst-toggle')!;
 const legendWorst = document.querySelector<HTMLElement>('#legend-worst')!;
+const spikeToggle = document.querySelector<HTMLInputElement>('#spike-toggle')!;
+const legendSpike = document.querySelector<HTMLElement>('#legend-spike')!;
+const downButton = document.querySelector<HTMLElement>(
+  '#node-toolbar [data-action="down"]',
+)!;
 const labelInput = document.querySelector<HTMLInputElement>('#label-editor')!;
 const menuToggle = document.querySelector<HTMLElement>('#menu-toggle')!;
 const menuBackdrop = document.querySelector<HTMLElement>('#menu-backdrop')!;
@@ -189,6 +196,8 @@ const DRAG_SLOP = 6;
 
 const design = new Design();
 const undoHistory = new UndoHistory();
+// Components taken down to see what happens: a what-if, not part of the board.
+const down = new Set<string>();
 const scene: Scene = {
   design,
   camera: { x: 0, y: 0, scale: 1 },
@@ -198,6 +207,7 @@ const scene: Scene = {
   groupDraft: null,
   openWheel: null,
   load: null,
+  down,
   resizingGroup: null,
   hoveredPort: null,
   draft: null,
@@ -417,6 +427,7 @@ function openTemplate(id: string): void {
 
 /** Lets the cables settle, then shows the board's lesson and fits it in view. */
 function presentBoard(hash: string): void {
+  down.clear();
   for (let i = 0; i < SETTLE_STEPS; i++) design.step();
   syncDrawer();
   history.replaceState(null, '', hash);
@@ -480,7 +491,7 @@ terraformButton.addEventListener('click', () => {
 });
 
 exportPngButton.addEventListener('click', async () => {
-  const png = await boardToPng(design, scene.flow, scene.load);
+  const png = await boardToPng(design, scene.flow, scene.load, down);
   if (!png) {
     showToast('The board is empty, so there is nothing to export yet.');
     return;
@@ -823,6 +834,9 @@ nodeToolbar.addEventListener('click', (event) => {
   if (action === 'info') toggleDrawer(selection.id, 'info');
   if (action === 'fix') toggleDrawer(selection.id, 'fix');
   if (action === 'duplicate' && copySelectedComponent()) pasteComponent();
+  if (action === 'down') {
+    if (!down.delete(selection.id)) down.add(selection.id);
+  }
   if (action === 'delete') deleteSelection();
 });
 
@@ -903,11 +917,24 @@ function syncNodeToolbar(): void {
     drawerRequest?.nodeId === node.id && drawerRequest.view === 'fix';
   const offersUsers = node.kind === 'client';
   const offersFix = needsFix(node.id) || fixOpen;
-  if (usersButton.hidden === offersUsers || fixButton.hidden === offersFix) {
+  // Anything but users can be taken down, to see what happens without it.
+  const offersDown = node.kind !== 'client';
+  if (
+    usersButton.hidden === offersUsers ||
+    fixButton.hidden === offersFix ||
+    downButton.hidden === offersDown
+  ) {
     usersButton.hidden = !offersUsers;
     fixButton.hidden = !offersFix;
+    downButton.hidden = !offersDown;
     layoutRadialMenu(nodeToolbar);
   }
+  const isDown = down.has(node.id);
+  downButton.ariaPressed = String(isDown);
+  setText(
+    downButton.querySelector('.radial-label')!,
+    isDown ? 'Restore' : 'Take down',
+  );
   fixButton.ariaPressed = String(fixOpen);
   // The wheel's centre sits just above the component, so the fan clears
   // it, and above the status chip when that shows.
@@ -966,6 +993,7 @@ function syncStatusChip(): void {
     load.health.get(node.id),
     weakest && (weakest.label ?? findKind(weakest.kind).label),
     scenario(),
+    weakestId !== undefined && down.has(weakestId),
   );
   statusChip.dataset.tone = status.tone;
   // Only touched when the words change, not on every frame.
@@ -1374,6 +1402,8 @@ function syncFlowPanel(): void {
     design.nodes.map(({ id, kind, users, label }) => [id, kind, users, label]),
     design.cables.map(({ from, to }) => [from.nodeId, to.nodeId]),
     worstToggle.checked,
+    spikeToggle.checked,
+    [...down],
   ]);
   if (key === checkedFor) return;
   checkedFor = key;
@@ -1622,9 +1652,18 @@ function cursorFor(overPort: boolean, grabbable: boolean): string {
   return grabbable ? 'grab' : 'default';
 }
 
-/** The worst day pushes designs the way real rushes do. */
-function scenario() {
-  return worstToggle.checked ? WORST_DAY : AVERAGE_DAY;
+/**
+ * The day on the board: the worst day pushes designs the way real rushes
+ * do, a spike multiplies the traffic, and components can be taken down.
+ */
+function scenario(): Scenario {
+  const day = worstToggle.checked ? WORST_DAY : AVERAGE_DAY;
+  // Forget components that are gone (deleted, or undone away).
+  for (const id of down) {
+    if (!design.nodes.some((node) => node.id === id)) down.delete(id);
+  }
+  const spike = spikeToggle.checked ? SPIKE_TIMES : 1;
+  return { ...day, peak: day.peak * spike, down };
 }
 
 flowToggle.checked = scene.flow.enabled;
@@ -1652,6 +1691,7 @@ function frame(now: number): void {
   // Load follows the "Show traffic" toggle: both are about traffic.
   scene.load = scene.flow.enabled ? computeLoad(design, scenario()) : null;
   legendWorst.hidden = !worstToggle.checked;
+  legendSpike.hidden = !spikeToggle.checked;
   // The legend explains what traffic looks like, so it shows with it.
   legend.hidden = scene.load === null || design.nodes.length === 0;
   forgetInfoOnceDeselected();

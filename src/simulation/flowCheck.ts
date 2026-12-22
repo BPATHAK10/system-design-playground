@@ -84,6 +84,21 @@ export function checkFlow(
     const weakestId = load.weakestLink.get(client.id);
     if (!health || health === 'fast' || !weakestId) continue;
     const weakest = nameOf(weakestId);
+    if (scenario.down?.has(weakestId)) {
+      const delayed = health === 'delayed';
+      issues.push({
+        level: delayed ? 'warning' : 'error',
+        title: delayed
+          ? `${name}: background work falls behind`
+          : `${name}: some requests fail`,
+        why: delayed
+          ? `Users get answers, but the ${weakest} is down, so its tasks pile up.`
+          : `The ${weakest} is down, and nothing takes over.`,
+        fix: 'Add a copy, so another carries on when one goes down: servers behind a load balancer, or a standby database it copies to.',
+        nodeId: weakestId,
+      });
+      continue;
+    }
     const [best] = fixesFor(design.getNode(weakestId).kind);
     const fix = best ? `${best.title}. ${best.why}` : 'Give it more capacity.';
     const outcome = {

@@ -27,7 +27,12 @@ export interface Scenario {
   peak: number;
   /** Database queries each request makes. */
   queriesPerRequest: number;
+  /** Components taken down to see what happens: they answer nothing. */
+  down?: ReadonlySet<string>;
 }
+
+/** A spike: 10× the traffic for a moment (a viral post, a TV ad). */
+export const SPIKE_TIMES = 10;
 
 export const AVERAGE_DAY: Scenario = { peak: 1, queriesPerRequest: 1 };
 /**
@@ -120,7 +125,10 @@ export function computeLoad(
   design: Design,
   scenario: Scenario = AVERAGE_DAY,
 ): LoadReport {
-  const { clients, order, forward } = requestRoutes(design);
+  const { clients, order, forward, failed, stalled } = requestRoutes(
+    design,
+    scenario.down,
+  );
   const arriving = new Map<string, number>();
   // Requests that are all writes: what a primary gets when reads go elsewhere.
   const arrivingWrites = new Map<string, number>();
@@ -156,6 +164,12 @@ export function computeLoad(
   const busiest = (ids: string[]) =>
     ids.reduce((a, b) => (ratioOf(b) > ratioOf(a) ? b : a));
   for (const client of clients) {
+    const cause = failed.get(client.id);
+    if (cause) {
+      health.set(client.id, 'failing');
+      weakestLink.set(client.id, cause);
+      continue;
+    }
     const reached = reachable(client.id, forward);
     if (reached.size === 0) continue;
     // Users wait for everything up to a queue, stream or pub/sub; what is
@@ -167,6 +181,12 @@ export function computeLoad(
     const background = [...reached].filter((id) => !waitedOn.has(id));
     const weakest = busiest([...waitedOn]);
     const worst = ratioOf(weakest);
+    const stall = [...waitedOn].map((id) => stalled.get(id)).find(Boolean);
+    if (worst < BUSY_AT && stall) {
+      health.set(client.id, 'delayed');
+      weakestLink.set(client.id, stall);
+      continue;
+    }
     const lagging = background.length > 0 ? busiest(background) : weakest;
     if (worst < BUSY_AT && ratioOf(lagging) > 1) {
       health.set(client.id, 'delayed');
@@ -188,28 +208,126 @@ export interface RequestRoutes {
   order: string[];
   /** What a component sends its requests on to. */
   forward(from: string): string[];
+  /**
+   * Components (clients included) that stop working because something they
+   * need is down, each with the component down at the root of it.
+   */
+  failed: Map<string, string>;
+  /** Queues, streams and pub/subs whose workers are all down, and why. */
+  stalled: Map<string, string>;
 }
+
+const NOTHING_DOWN: ReadonlySet<string> = new Set();
 
 /**
  * Where requests go: along the cables, from → to. Cables that lead back into
  * a component already on the way are loops and left out, so nothing is
- * counted twice.
+ * counted twice. Components that are down, or fail because of them, get no
+ * requests: splitters send traffic to the copies still working.
  */
-export function requestRoutes(design: Design): RequestRoutes {
-  const isClient = (id: string) => design.getNode(id).kind === 'client';
+export function requestRoutes(
+  design: Design,
+  down: ReadonlySet<string> = NOTHING_DOWN,
+): RequestRoutes {
+  const kindOf = (id: string) => design.getNode(id).kind;
   const callees = new Map<string, string[]>();
   for (const { from, to } of design.cables) {
     // Clients only send; traffic arriving at one (a reply, an alert) ends.
-    if (isClient(to.nodeId)) continue;
+    if (kindOf(to.nodeId) === 'client') continue;
     const list = callees.get(from.nodeId) ?? [];
     list.push(to.nodeId);
     callees.set(from.nodeId, list);
   }
+  failOver(design, callees, down);
+  const failed = failures(design, callees, down);
+  const causeOf = (id: string) => (down.has(id) ? id : failed.get(id));
+  const working = (id: string) => causeOf(id) === undefined;
+
+  const stalled = new Map<string, string>();
+  for (const [from, list] of callees) {
+    if (!MESSAGING.has(kindOf(from)) || !working(from)) continue;
+    const causes = list.map(causeOf);
+    if (causes.length > 0 && causes.every(Boolean)) {
+      stalled.set(from, causes[0]!);
+    }
+  }
+
+  const live = new Map<string, string[]>();
+  for (const [from, list] of callees) {
+    // A failed client's users still send what reaches working parts.
+    if (kindOf(from) === 'client' || working(from)) {
+      live.set(from, list.filter(working));
+    }
+  }
   const clients = design.nodes.filter((node) => node.kind === 'client');
-  const { order, loops } = forwardOrder(clients, callees);
+  const { order, loops } = forwardOrder(clients, live);
   const forward = (from: string) =>
-    (callees.get(from) ?? []).filter((to) => !loops.has(`${from}>${to}`));
-  return { clients, order, forward };
+    (live.get(from) ?? []).filter((to) => !loops.has(`${from}>${to}`));
+  return { clients, order, forward, failed, stalled };
+}
+
+/**
+ * A database that's down hands over to a standby it copies its changes to:
+ * whatever called it calls the standby instead.
+ */
+function failOver(
+  design: Design,
+  callees: Map<string, string[]>,
+  down: ReadonlySet<string>,
+): void {
+  const kindOf = (id: string) => design.getNode(id).kind;
+  for (const id of down) {
+    if (!DATABASES.has(kindOf(id))) continue;
+    const standby = (callees.get(id) ?? []).find(
+      (to) => kindOf(to) === kindOf(id) && !down.has(to),
+    );
+    if (!standby) continue;
+    for (const [from, list] of callees) {
+      const at = list.indexOf(id);
+      if (at === -1 || from === standby) continue;
+      list.splice(at, 1, ...(list.includes(standby) ? [] : [standby]));
+    }
+  }
+}
+
+/**
+ * What stops working when components are down. Something that needs a kind
+ * of component with no working copy left fails too, and so on up to the
+ * users; a splitter only needs one working target. Nothing needs what's
+ * behind a queue, a database's copies or monitoring: those aren't waited on.
+ */
+function failures(
+  design: Design,
+  callees: Map<string, string[]>,
+  down: ReadonlySet<string>,
+): Map<string, string> {
+  const failed = new Map<string, string>();
+  if (down.size === 0) return failed;
+  const kindOf = (id: string) => design.getNode(id).kind;
+  const causeOf = (id: string) => (down.has(id) ? id : failed.get(id));
+  const needs = (id: string): string[][] => {
+    const kind = kindOf(id);
+    if (DATABASES.has(kind) || MESSAGING.has(kind)) return [];
+    const targets = (callees.get(id) ?? []).filter(
+      (to) => findKind(kindOf(to)).category !== 'observability',
+    );
+    if (targets.length === 0) return [];
+    if (SPLITTERS.has(kind)) return [targets];
+    const kinds = [...new Set(targets.map(kindOf))];
+    return kinds.map((k) => targets.filter((to) => kindOf(to) === k));
+  };
+  for (let changed = true; changed;) {
+    changed = false;
+    for (const { id } of design.nodes) {
+      if (causeOf(id)) continue;
+      const lost = needs(id).find((copies) => copies.every(causeOf));
+      if (lost) {
+        failed.set(id, causeOf(lost[0])!);
+        changed = true;
+      }
+    }
+  }
+  return failed;
 }
 
 /** What a component sends on, given what arrives (and how much is writes). */

@@ -53,6 +53,13 @@
         <p class="toggle-hint">
           A rush: 3× the traffic, and 4 database queries per request.
         </p>
+        <label class="toggle">
+          <input id="spike-toggle" type="checkbox" />
+          Spike
+        </label>
+        <p class="toggle-hint">
+          10× the traffic for a moment: a viral post, a TV ad.
+        </p>
         <details class="file-options">
           <summary>Export &amp; import</summary>
           <div class="file-actions" role="group" aria-label="Board file">
@@ -215,6 +222,12 @@
             ><span class="radial-icon">ⓘ</span>Info</span
           >
         </button>
+        <button type="button" data-action="down" aria-pressed="false" hidden>
+          <span class="radial-content"
+            ><span class="radial-icon">💥</span
+            ><span class="radial-label">Take down</span></span
+          >
+        </button>
         <button type="button" data-action="duplicate">
           <span class="radial-content"
             ><span class="radial-icon">⧉</span>Duplicate</span
@@ -250,6 +263,9 @@
           <p id="legend-worst" class="legend-worst" hidden>
             <strong>Worst day:</strong> 3× the usual traffic, and 4 database
             queries per request.
+          </p>
+          <p id="legend-spike" class="legend-worst" hidden>
+            <strong>Spike:</strong> 10× the traffic for a moment.
           </p>
           <p class="legend-heading">Bar under a component: how busy it is</p>
           <ul>

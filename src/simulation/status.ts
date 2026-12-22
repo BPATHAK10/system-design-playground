@@ -37,9 +37,19 @@ export function describeStatus(
   health: Health | undefined,
   weakestName: string | undefined,
   scenario: Scenario = AVERAGE_DAY,
+  weakestIsDown = false,
 ): Status {
   if (node.kind === 'client') {
-    return clientStatus(node, health, weakestName, scenario);
+    return clientStatus(node, health, weakestName, scenario, weakestIsDown);
+  }
+  if (scenario.down?.has(node.id)) {
+    return {
+      tone: 'over',
+      label: 'Down',
+      measure: 'answers nothing',
+      figures: 'Taken down to see what happens when it fails.',
+      detail: 'Restore it from its wheel.',
+    };
   }
   if (!load) {
     return {
@@ -93,6 +103,7 @@ function clientStatus(
   health: Health | undefined,
   weakestName: string | undefined,
   scenario: Scenario,
+  weakestIsDown: boolean,
 ): Status {
   if (!health) {
     return {
@@ -112,7 +123,9 @@ function clientStatus(
       label: 'Errors',
       measure: 'some users get errors',
       figures,
-      detail: `The ${weakestName} is too busy. Tip: open Fix.`,
+      detail: weakestIsDown
+        ? `The ${weakestName} is down, and nothing takes over.`
+        : `The ${weakestName} is too busy. Tip: open Fix.`,
     };
   }
   if (health === 'delayed') {
@@ -121,7 +134,9 @@ function clientStatus(
       label: 'Delayed',
       measure: 'background work falls behind',
       figures,
-      detail: `Answers are fast, but the ${weakestName} can't keep up, so results arrive late. Tip: open Fix.`,
+      detail: weakestIsDown
+        ? `Answers are fast, but the ${weakestName} is down, so its work piles up.`
+        : `Answers are fast, but the ${weakestName} can't keep up, so results arrive late. Tip: open Fix.`,
     };
   }
   if (health === 'slow') {

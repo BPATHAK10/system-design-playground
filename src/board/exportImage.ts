@@ -13,6 +13,7 @@ export function boardToPng(
   design: Design,
   flow: Scene['flow'],
   load: Scene['load'],
+  down: Scene['down'],
 ): Promise<Blob | null> {
   const bounds = design.bounds();
   if (!bounds) return Promise.resolve(null);
@@ -32,6 +33,7 @@ export function boardToPng(
     groupDraft: null,
     openWheel: null,
     load,
+    down,
     resizingGroup: null,
     flow,
     time: 0,

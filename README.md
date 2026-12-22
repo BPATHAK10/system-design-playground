@@ -133,6 +133,23 @@ The **Score** button (under the flow check) shows all three.
   alerting, and loses a point per cable that looks wrong or component nothing
   reaches. Grades: A from 8, B from 6, C from 4.
 
+### What if: take a part down, spike the traffic, compare
+
+- **Take down** (on any component's wheel, except clients) makes it answer
+  nothing. Load balancers and gateways send traffic to the copies still
+  working; something that needs a kind of component with no working copy left
+  fails too, up to the users. A database that copies its changes to a standby
+  hands over to it. Behind a queue, users still get answers but the work
+  waits (_Delayed_). Monitoring going down stops nobody. **Restore** brings it
+  back; opening another board brings everything back.
+- **Spike** (beside Worst day) multiplies the traffic by 10, on either day.
+- **Compare** (at the bottom of the score) saves the board's numbers as A or
+  B and shows them side by side, with the better one ticked on each row.
+
+The score and the estimates always judge the design itself, on an average
+day and the worst day; taking parts down and spikes change what the board,
+the flow check and the status show.
+
 ### Work it out
 
 The **≈** button (under the score) asks for your own numbers on the board as

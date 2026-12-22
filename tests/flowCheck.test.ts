@@ -121,3 +121,20 @@ test('the Broken on purpose board does not work, and says what to fix', () => {
     report.issues.some((issue) => /never gets traffic/.test(issue.title)),
   );
 });
+
+test('a component taken down is named as why users fail, not as too busy', () => {
+  const design = board(
+    { user: 'client', web: 'app-server', db: 'sql-database' },
+    ['user>web', 'web>db'],
+  );
+  const db = design.nodes.find((node) => node.kind === 'sql-database')!;
+  const report = checkFlow(design, {
+    peak: 1,
+    queriesPerRequest: 1,
+    down: new Set([db.id]),
+  });
+  assert.equal(report.works, false);
+  const failing = report.issues.find((issue) => issue.level === 'error')!;
+  assert.equal(failing.nodeId, db.id);
+  assert.match(failing.why, /is down, and nothing takes over/);
+});

@@ -95,6 +95,8 @@ export interface Scene {
   openWheel: string | null;
   /** How busy each component is, while traffic is shown. */
   load: LoadReport | null;
+  /** Components taken down to see what happens. */
+  down: ReadonlySet<string>;
   /** The group showing corner handles for resizing, as an index. */
   resizingGroup: number | null;
   flow: FlowSettings;
@@ -149,6 +151,7 @@ export function render(
       hovered: scene.hoveredNodeId === node.id,
       load: scene.load?.nodes.get(node.id),
       health: scene.load?.health.get(node.id),
+      down: scene.down.has(node.id),
     });
   }
   drawPorts(ctx, scene);
@@ -421,6 +424,7 @@ function drawNode(
     hovered: boolean;
     load?: NodeLoad;
     health?: Health;
+    down?: boolean;
   },
 ): void {
   const kind = findKind(node.kind);
@@ -443,14 +447,18 @@ function drawNode(
 
   ctx.beginPath();
   ctx.roundRect(left, top, NODE_WIDTH, NODE_HEIGHT, 10);
-  ctx.lineWidth = state.selected || overloaded ? 2 : 1;
-  ctx.strokeStyle = overloaded
-    ? LOAD_OVER
-    : state.selected
-      ? color
-      : // Strong enough to see each component's edge (3 : 1 or more).
-        withAlpha(color, state.hovered ? 0.85 : 0.6);
+  ctx.lineWidth = state.selected || overloaded || state.down ? 2 : 1;
+  ctx.strokeStyle =
+    overloaded || state.down
+      ? LOAD_OVER
+      : state.selected
+        ? color
+        : // Strong enough to see each component's edge (3 : 1 or more).
+          withAlpha(color, state.hovered ? 0.85 : 0.6);
+  // A dashed edge: down reads differently from too busy, not just in colour.
+  if (state.down) ctx.setLineDash([6, 4]);
   ctx.stroke();
+  ctx.setLineDash([]);
 
   const badgeSize = 32;
   const badgeLeft = left + 10;
@@ -481,14 +489,16 @@ function drawNode(
   ctx.fillText(title, textLeft, node.y - 8);
 
   // Load speaks in words too, so it never relies on colour alone.
-  const [caption, captionColor] = overloaded
-    ? ['Too busy', LOAD_OVER]
-    : busy
-      ? ['Busy', LOAD_BUSY]
-      : node.kind === 'client'
-        ? [describeUsers(usersOf(node)), MUTED]
-        : // A custom name ("Primary DB") keeps the type as its caption.
-          [node.label ? kind.label : kind.category, MUTED];
+  const [caption, captionColor] = state.down
+    ? ['Down', LOAD_OVER]
+    : overloaded
+      ? ['Too busy', LOAD_OVER]
+      : busy
+        ? ['Busy', LOAD_BUSY]
+        : node.kind === 'client'
+          ? [describeUsers(usersOf(node)), MUTED]
+          : // A custom name ("Primary DB") keeps the type as its caption.
+            [node.label ? kind.label : kind.category, MUTED];
   ctx.fillStyle = captionColor;
   ctx.font = `500 13px ${FONT_UI}`;
   ctx.fillText(fitText(ctx, caption, textWidth), textLeft, node.y + 11);

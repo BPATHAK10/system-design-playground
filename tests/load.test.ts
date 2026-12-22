@@ -304,3 +304,73 @@ test('queries are multiplied once, where they enter the database path', () => {
   assert.equal(report.nodes.get(id('router'))?.requests, 120);
   assert.equal(report.nodes.get(id('a'))?.requests, 60);
 });
+
+const down = (...ids: string[]) => ({
+  peak: 1,
+  queriesPerRequest: 1,
+  down: new Set(ids),
+});
+
+test('when the only server is down, its users get nothing', () => {
+  const { design, id } = board({ users: 'client', app: 'app-server' }, [
+    'users>app',
+  ]);
+  const report = computeLoad(design, down(id('app')));
+  assert.equal(report.health.get(id('users')), 'failing');
+  assert.equal(report.weakestLink.get(id('users')), id('app'));
+  assert.equal(report.nodes.get(id('app')), undefined);
+});
+
+test('a load balancer sends everything to the server still working', () => {
+  const { design, id } = board(
+    { users: 'client', lb: 'load-balancer', a: 'app-server', b: 'app-server' },
+    ['users>lb', 'lb>a', 'lb>b'],
+  );
+  const report = computeLoad(design, down(id('a')));
+  assert.equal(report.health.get(id('users')), 'fast');
+  assert.equal(report.nodes.get(id('b'))?.requests, 10);
+});
+
+test('a server whose only database is down fails, and so do its users', () => {
+  const { design, id } = board(
+    { users: 'client', app: 'app-server', db: 'sql-database' },
+    ['users>app', 'app>db'],
+  );
+  const report = computeLoad(design, down(id('db')));
+  assert.equal(report.health.get(id('users')), 'failing');
+  assert.equal(report.weakestLink.get(id('users')), id('db'));
+});
+
+test('a database that is down hands over to the standby it copies to', () => {
+  const { design, id } = board(
+    {
+      users: 'client',
+      app: 'app-server',
+      db: 'sql-database',
+      standby: 'sql-database',
+    },
+    ['users>app', 'app>db', 'db>standby'],
+  );
+  const report = computeLoad(design, down(id('db')));
+  assert.equal(report.health.get(id('users')), 'fast');
+  assert.equal(report.nodes.get(id('standby'))?.requests, 10);
+});
+
+test('with its worker down, a queue fills up: users get answers, work waits', () => {
+  const { design, id } = board(
+    { users: 'client', app: 'app-server', queue: 'queue', worker: 'worker' },
+    ['users>app', 'app>queue', 'queue>worker'],
+  );
+  const report = computeLoad(design, down(id('worker')));
+  assert.equal(report.health.get(id('users')), 'delayed');
+  assert.equal(report.weakestLink.get(id('users')), id('worker'));
+});
+
+test('monitoring going down never stops users getting answers', () => {
+  const { design, id } = board(
+    { users: 'client', app: 'app-server', logs: 'logs' },
+    ['users>app', 'app>logs'],
+  );
+  const report = computeLoad(design, down(id('logs')));
+  assert.equal(report.health.get(id('users')), 'fast');
+});

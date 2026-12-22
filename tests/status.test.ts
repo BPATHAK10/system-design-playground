@@ -77,3 +77,30 @@ test('a struggling client says how many users send what, and its weakest link', 
   );
   assert.equal(status.detail, 'The Main DB is too busy. Tip: open Fix.');
 });
+
+const serverDown = { peak: 1, queriesPerRequest: 1, down: new Set(['s']) };
+
+test('a component taken down says it answers nothing', () => {
+  const status = describeStatus(
+    server,
+    undefined,
+    undefined,
+    undefined,
+    serverDown,
+  );
+  assert.equal(status.label, 'Down');
+  assert.equal(status.tone, 'over');
+});
+
+test('users failing because of a component that is down are told so', () => {
+  const status = describeStatus(
+    users,
+    undefined,
+    'failing',
+    'App Server',
+    serverDown,
+    true,
+  );
+  assert.equal(status.label, 'Errors');
+  assert.match(status.detail, /App Server is down, and nothing takes over/);
+});

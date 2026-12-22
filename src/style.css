@@ -1656,6 +1656,55 @@ kbd {
   border-bottom: 1px solid var(--border);
 }
 
+/* Compare: two saved versions of the board, side by side. */
+.compare-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.compare-actions .secondary-button {
+  flex: 1;
+}
+
+.compare-table {
+  margin-top: 12px;
+}
+
+.compare-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) 1fr 1fr;
+  gap: 8px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-ui);
+}
+
+.compare-head {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.compare-better {
+  color: var(--status-fine);
+  font-weight: 700;
+}
+
+/* On a phone each row stacks: its name, then A and B underneath. */
+@media (max-width: 720px) {
+  .compare-row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .compare-label {
+    grid-column: 1 / -1;
+    font-weight: 600;
+  }
+
+  .compare-head .compare-label {
+    display: none;
+  }
+}
+
 /* Estimate: work the numbers out, then check them. */
 .estimate-panel {
   top: 176px;
