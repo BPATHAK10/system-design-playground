@@ -1,0 +1,287 @@
+import {
+  assetUrl,
+  safeHref,
+  type LinkCard,
+  type LinkSource,
+  type Reading,
+} from '../content/library.ts';
+import type { Block, Inline, ListItem } from '../sources/article.ts';
+import { element, section } from './dom.ts';
+
+const NOTE_KEY = (id: string) => `sdp:notes:${id}`;
+
+/** Notes stay in this browser for now. */
+function readNote(id: string): string {
+  try {
+    return localStorage.getItem(NOTE_KEY(id)) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function writeNote(id: string, text: string): void {
+  try {
+    if (text.trim()) localStorage.setItem(NOTE_KEY(id), text);
+    else localStorage.removeItem(NOTE_KEY(id));
+  } catch {
+    // Storage may be full or turned off; the note then lasts until reload.
+  }
+}
+
+function notesField(id: string): HTMLElement {
+  const box = document.createElement('textarea');
+  box.className = 'reading-notes';
+  box.rows = 5;
+  box.placeholder = 'Your own notes, in your own words. Saved as you type.';
+  box.value = readNote(id);
+  box.addEventListener('input', () => writeNote(id, box.value));
+  // Typing must not reach the board's shortcuts (Delete, Ctrl+Z…).
+  box.addEventListener('keydown', (event) => event.stopPropagation());
+  return section('My notes', [box]);
+}
+
+function link(text: string, href: string, className = ''): HTMLElement {
+  const anchor = element('a', className, text) as HTMLAnchorElement;
+  anchor.href = href;
+  anchor.target = '_blank';
+  anchor.rel = 'noopener noreferrer';
+  return anchor;
+}
+
+function inlines(runs: Inline[]): Node[] {
+  return runs.flatMap((run) => {
+    const parts = run.text
+      .split('\n')
+      .flatMap((part, i) => (i === 0 ? [part] : ['\n', part]));
+    const pieces = parts.map((part) =>
+      part === '\n'
+        ? document.createElement('br')
+        : document.createTextNode(part),
+    );
+    let node: Node[] = pieces;
+    if (run.style) {
+      const tag = { strong: 'strong', em: 'em', code: 'code' }[run.style];
+      const wrapper = element(tag);
+      wrapper.append(...pieces);
+      node = [wrapper];
+    }
+    const href = run.href && safeHref(run.href);
+    if (href) {
+      const anchor = link('', href);
+      anchor.append(...node);
+      node = [anchor];
+    }
+    return node;
+  });
+}
+
+function list(items: ListItem[], ordered: boolean): HTMLElement {
+  const root = element(ordered ? 'ol' : 'ul');
+  // Each depth's list, so nested items go inside the item above them.
+  const open: HTMLElement[] = [root];
+  for (const item of items) {
+    while (open.length > item.depth + 1) open.pop();
+    while (open.length < item.depth + 1) {
+      const nested = element('ul');
+      (open.at(-1)!.lastElementChild ?? open.at(-1)!).append(nested);
+      open.push(nested);
+    }
+    const li = element('li');
+    li.append(...inlines(item.content));
+    open.at(-1)!.append(li);
+  }
+  return root;
+}
+
+/** Copied content, shown with textContent only: nothing in it runs. */
+export function renderBlocks(
+  blocks: Block[],
+  readingUrl: string,
+): HTMLElement[] {
+  return blocks.map((block) => {
+    switch (block.type) {
+      case 'heading':
+        return element(
+          `h${Math.min(block.level + 1, 6)}`,
+          'reading-heading',
+          block.text,
+        );
+      case 'paragraph': {
+        const p = element('p');
+        p.append(...inlines(block.content));
+        return p;
+      }
+      case 'list':
+        return list(block.items, block.ordered);
+      case 'image': {
+        const src = assetUrl(readingUrl, block.src, location.href);
+        const figure = element('figure', 'reading-figure');
+        const img = document.createElement('img');
+        img.src = src;
+        img.alt = block.alt;
+        img.loading = 'lazy';
+        // Full size on a tap: diagrams are hard to read on a phone.
+        const full = link('', src);
+        full.append(img);
+        figure.append(full);
+        if (block.caption)
+          figure.append(element('figcaption', '', block.caption));
+        return figure;
+      }
+      case 'code': {
+        const pre = element('pre', 'reading-code');
+        pre.append(element('code', '', block.text));
+        return pre;
+      }
+      case 'table': {
+        const wrapper = element('div', 'reading-table');
+        const table = element('table');
+        block.rows.forEach((row, i) => {
+          const tr = element('tr');
+          for (const cell of row)
+            tr.append(element(i === 0 ? 'th' : 'td', '', cell));
+          table.append(tr);
+        });
+        wrapper.append(table);
+        return wrapper;
+      }
+    }
+  });
+}
+
+// How many steps of each question have been revealed, by reading.
+const revealed = new Map<string, number>();
+
+/**
+ * A reading in the drawer. A question shows its introduction, then reveals
+ * its answer one section at a time, only when asked; a plain reading shows
+ * everything. Notes and a link to the original sit at the end.
+ */
+export function renderReading(
+  container: HTMLElement,
+  reading: Reading,
+  readingUrl: string,
+  onBoard: () => void,
+): void {
+  const question = reading.kind === 'question';
+  const shown = question
+    ? (revealed.get(reading.id) ?? 0)
+    : reading.sections.length;
+  const credit = element('p', 'reading-credit');
+  credit.append(
+    `${reading.source} · ${reading.author} · ${reading.license}${reading.license === 'CC BY 4.0' ? ' · adapted: split into steps' : ''} · `,
+    link('Read the original ↗', reading.url),
+  );
+  const board = element('button', 'secondary-button reading-board', 'Board');
+  board.setAttribute('type', 'button');
+  board.addEventListener('click', onBoard);
+
+  const children: HTMLElement[] = [
+    element('p', 'eyebrow', question ? 'Question' : 'Reading'),
+    element('h2', 'drawer-title', reading.title),
+    credit,
+    board,
+  ];
+  if (reading.notice)
+    children.push(element('p', 'reading-notice', reading.notice));
+  children.push(...renderBlocks(reading.intro, readingUrl));
+  reading.sections.slice(0, shown).forEach((part) => {
+    children.push(section(part.heading, renderBlocks(part.blocks, readingUrl)));
+  });
+
+  const next = reading.sections[shown];
+  if (question && next) {
+    const reveal = element(
+      'button',
+      'fix-action reading-reveal',
+      `Show step ${shown + 1} of ${reading.sections.length}: ${next.heading}`,
+    );
+    reveal.setAttribute('type', 'button');
+    reveal.addEventListener('click', () => {
+      revealed.set(reading.id, shown + 1);
+      renderReading(container, reading, readingUrl, onBoard);
+      // Keep the new step in view, not the top of the reading.
+      container.querySelectorAll('.drawer-section')[shown]?.scrollIntoView({
+        block: 'start',
+      });
+    });
+    children.push(
+      element(
+        'p',
+        'score-note',
+        'Work it out on the board first; reveal the answer one step at a time.',
+      ),
+      reveal,
+    );
+  } else if (question && shown > 0) {
+    const again = element(
+      'button',
+      'secondary-button',
+      'Hide the answer again',
+    );
+    again.setAttribute('type', 'button');
+    again.addEventListener('click', () => {
+      revealed.delete(reading.id);
+      renderReading(container, reading, readingUrl, onBoard);
+    });
+    children.push(again);
+  }
+  children.push(notesField(reading.id));
+  container.replaceChildren(...children);
+}
+
+/**
+ * A question kept on someone else's site: opens there (or in a frame on a
+ * wide screen), with their answer behind its own link, and notes.
+ */
+export function renderLinkCard(
+  container: HTMLElement,
+  card: LinkCard,
+  source: LinkSource,
+  onBoard: () => void,
+): void {
+  const open = link(
+    `Open on ${source.name} ↗`,
+    card.url,
+    'fix-action reading-open',
+  );
+  const board = element('button', 'secondary-button reading-board', 'Board');
+  board.setAttribute('type', 'button');
+  board.addEventListener('click', onBoard);
+  const children: HTMLElement[] = [
+    element('p', 'eyebrow', `Question · ${source.name}`),
+    element('h2', 'drawer-title', card.title),
+    element('p', 'reading-credit', source.why),
+    board,
+    open,
+  ];
+  const frame = document.createElement('iframe');
+  frame.className = 'reading-frame';
+  frame.title = `${card.title} on ${source.name}`;
+  frame.loading = 'lazy';
+  frame.referrerPolicy = 'no-referrer';
+  const show = element(
+    'button',
+    'secondary-button reading-frame-toggle',
+    'Show it here',
+  );
+  show.setAttribute('type', 'button');
+  show.addEventListener('click', () => {
+    if (!frame.src) frame.src = card.url;
+    frame.hidden = !frame.hidden;
+    show.textContent = frame.hidden ? 'Show it here' : 'Hide it';
+  });
+  frame.hidden = true;
+  children.push(show, frame);
+  if (card.answerUrl) {
+    const answer = document.createElement('details');
+    answer.className = 'reading-answer';
+    answer.append(
+      element('summary', '', 'Their answer'),
+      link(`Open their answer on ${source.name} ↗`, card.answerUrl),
+    );
+    children.push(answer);
+  }
+  children.push(notesField(card.id));
+  container.replaceChildren(...children);
+}

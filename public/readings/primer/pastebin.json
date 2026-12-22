@@ -1,0 +1,1999 @@
+{
+  "id": "primer/pastebin",
+  "kind": "question",
+  "source": "System Design Primer",
+  "author": "Donne Martin",
+  "license": "CC BY 4.0",
+  "url": "https://github.com/donnemartin/system-design-primer/blob/master/solutions/system_design/pastebin/README.md",
+  "fetchedAt": "2026-12-22",
+  "title": "Design Pastebin.com (or Bit.ly)",
+  "intro": [
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "style": "em",
+          "text": "Note: This document links directly to relevant areas found in the "
+        },
+        {
+          "style": "em",
+          "href": "https://github.com/donnemartin/system-design-primer#index-of-system-design-topics",
+          "text": "system design topics"
+        },
+        {
+          "style": "em",
+          "text": " to avoid duplication. Refer to the linked content for general talking points, tradeoffs, and alternatives."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "style": "strong",
+          "text": "Design Bit.ly"
+        },
+        {
+          "text": " - is a similar question, except pastebin requires storing the paste contents instead of the original unshortened url."
+        }
+      ]
+    }
+  ],
+  "sections": [
+    {
+      "heading": "Step 1: Outline use cases and constraints",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Gather requirements and scope the problem. Ask questions to clarify use cases and constraints. Discuss assumptions."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Without an interviewer to address clarifying questions, we'll define some use cases and constraints."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Use cases"
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "We'll scope the problem to handle only the following use cases"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "User"
+                },
+                {
+                  "text": " enters a block of text and gets a randomly generated link"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Expiration"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Default setting does not expire"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Can optionally set a timed expiration"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "User"
+                },
+                {
+                  "text": " enters a paste's url and views the contents"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "User"
+                },
+                {
+                  "text": " is anonymous"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Service"
+                },
+                {
+                  "text": " tracks analytics of pages"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Monthly visit stats"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Service"
+                },
+                {
+                  "text": " deletes expired pastes"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Service"
+                },
+                {
+                  "text": " has high availability"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Out of scope"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "User"
+                },
+                {
+                  "text": " registers for an account"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "User"
+                },
+                {
+                  "text": " verifies email"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "User"
+                },
+                {
+                  "text": " logs into a registered account"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "User"
+                },
+                {
+                  "text": " edits the document"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "User"
+                },
+                {
+                  "text": " can set visibility"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "User"
+                },
+                {
+                  "text": " can set the shortlink"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Constraints and assumptions"
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "State assumptions"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Traffic is not evenly distributed"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Following a short link should be fast"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Pastes are text only"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Page view analytics do not need to be realtime"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "10 million users"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "10 million paste writes per month"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "100 million paste reads per month"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "10:1 read to write ratio"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Calculate usage"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Clarify with your interviewer if you should run back-of-the-envelope usage calculations."
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Size per paste"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "1 KB content per paste"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "style": "code",
+                  "text": "shortlink"
+                },
+                {
+                  "text": " - 7 bytes"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "style": "code",
+                  "text": "expiration_length_in_minutes"
+                },
+                {
+                  "text": " - 4 bytes"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "style": "code",
+                  "text": "created_at"
+                },
+                {
+                  "text": " - 5 bytes"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "style": "code",
+                  "text": "paste_path"
+                },
+                {
+                  "text": " - 255 bytes"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "total = ~1.27 KB"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "12.7 GB of new paste content per month"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "1.27 KB per paste * 10 million pastes per month"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "~450 GB of new paste content in 3 years"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "360 million shortlinks in 3 years"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Assume most are new pastes instead of updates to existing ones"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "4 paste writes per second on average"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "40 read requests per second on average"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Handy conversion guide:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "2.5 million seconds per month"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "1 request per second = 2.5 million requests per month"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "40 requests per second = 100 million requests per month"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "400 requests per second = 1 billion requests per month"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "Step 2: Create a high level design",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Outline a high level design with all important components."
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "src": "images/pastebin/BKsBnmG.png",
+          "alt": "Imgur",
+          "caption": ""
+        }
+      ]
+    },
+    {
+      "heading": "Step 3: Design core components",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Dive into details for each core component."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Use case: User enters a block of text and gets a randomly generated link"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We could use a "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#relational-database-management-system-rdbms",
+              "text": "relational database"
+            },
+            {
+              "text": " as a large hash table, mapping the generated url to a file server and path containing the paste file."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Instead of managing a file server, we could use a managed "
+            },
+            {
+              "style": "strong",
+              "text": "Object Store"
+            },
+            {
+              "text": " such as Amazon S3 or a "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#document-store",
+              "text": "NoSQL document store"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "An alternative to a relational database acting as a large hash table, we could use a "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#key-value-store",
+              "text": "NoSQL key-value store"
+            },
+            {
+              "text": ". We should discuss the "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#sql-or-nosql",
+              "text": "tradeoffs between choosing SQL or NoSQL"
+            },
+            {
+              "text": ". The following discussion uses the relational database approach."
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Client"
+                },
+                {
+                  "text": " sends a create paste request to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                },
+                {
+                  "text": ", running as a "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#reverse-proxy-web-server",
+                  "text": "reverse proxy"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                },
+                {
+                  "text": " forwards the request to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Write API"
+                },
+                {
+                  "text": " server"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Write API"
+                },
+                {
+                  "text": " server does the following:"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Generates a unique url"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Checks if the url is unique by looking at the "
+                },
+                {
+                  "style": "strong",
+                  "text": "SQL Database"
+                },
+                {
+                  "text": " for a duplicate"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "If the url is not unique, it generates another url"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "If we supported a custom url, we could use the user-supplied (also check for a duplicate)"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Saves to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "SQL Database"
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "style": "code",
+                  "text": "pastes"
+                },
+                {
+                  "text": " table"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Saves the paste data to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Object Store"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Returns the url"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Clarify with your interviewer how much code you are expected to write"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "The "
+            },
+            {
+              "style": "code",
+              "text": "pastes"
+            },
+            {
+              "text": " table could have the following structure:"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "shortlink char(7) NOT NULL\nexpiration_length_in_minutes int NOT NULL\ncreated_at datetime NOT NULL\npaste_path varchar(255) NOT NULL\nPRIMARY KEY(shortlink)"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Setting the primary key to be based on the "
+            },
+            {
+              "style": "code",
+              "text": "shortlink"
+            },
+            {
+              "text": " column creates an "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#use-good-indices",
+              "text": "index"
+            },
+            {
+              "text": " that the database uses to enforce uniqueness. We'll create an additional index on "
+            },
+            {
+              "style": "code",
+              "text": "created_at"
+            },
+            {
+              "text": " to speed up lookups (log-time instead of scanning the entire table) and to keep the data in memory. Reading 1 MB sequentially from memory takes about 250 microseconds, while reading from SSD takes 4x and from disk takes 80x longer."
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#latency-numbers-every-programmer-should-know",
+              "text": "1"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "To generate the unique url, we could:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Take the "
+                },
+                {
+                  "href": "https://en.wikipedia.org/wiki/MD5",
+                  "style": "strong",
+                  "text": "MD5"
+                },
+                {
+                  "text": " hash of the user's ip_address + timestamp"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "MD5 is a widely used hashing function that produces a 128-bit hash value"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "MD5 is uniformly distributed"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Alternatively, we could also take the MD5 hash of randomly-generated data"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://www.kerstner.at/2012/07/shortening-strings-using-base-62-encoding/",
+                  "style": "strong",
+                  "text": "Base 62"
+                },
+                {
+                  "text": " encode the MD5 hash"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Base 62 encodes to "
+                },
+                {
+                  "style": "code",
+                  "text": "[a-zA-Z0-9]"
+                },
+                {
+                  "text": " which works well for urls, eliminating the need for escaping special characters"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "There is only one hash result for the original input and Base 62 is deterministic (no randomness involved)"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Base 64 is another popular encoding but provides issues for urls because of the additional "
+                },
+                {
+                  "style": "code",
+                  "text": "+"
+                },
+                {
+                  "text": " and "
+                },
+                {
+                  "style": "code",
+                  "text": "/"
+                },
+                {
+                  "text": " characters"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "The following "
+                },
+                {
+                  "href": "http://stackoverflow.com/questions/742013/how-to-code-a-url-shortener",
+                  "text": "Base 62 pseudocode"
+                },
+                {
+                  "text": " runs in O(k) time where k is the number of digits = 7:"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "def base_encode(num, base=62):\n    digits = []\n    while num > 0\n      remainder = modulo(num, base)\n      digits.push(remainder)\n      num = divide(num, base)\n    digits = digits.reverse"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Take the first 7 characters of the output, which results in 62^7 possible values and should be sufficient to handle our constraint of 360 million shortlinks in 3 years:"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "url = base_encode(md5(ip_address+timestamp))[:URL_LENGTH]"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We'll use a public "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#representational-state-transfer-rest",
+              "style": "strong",
+              "text": "REST API"
+            },
+            {
+              "text": ":"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "$ curl -X POST --data '{ \"expiration_length_in_minutes\": \"60\", \\\n    \"paste_contents\": \"Hello World!\" }' https://pastebin.com/api/v1/paste"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Response:"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "{\n    \"shortlink\": \"foobar\"\n}"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "For internal communications, we could use "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#remote-procedure-call-rpc",
+              "text": "Remote Procedure Calls"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Use case: User enters a paste's url and views the contents"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Client"
+                },
+                {
+                  "text": " sends a get paste request to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                },
+                {
+                  "text": " forwards the request to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Read API"
+                },
+                {
+                  "text": " server"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Read API"
+                },
+                {
+                  "text": " server does the following:"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Checks the "
+                },
+                {
+                  "style": "strong",
+                  "text": "SQL Database"
+                },
+                {
+                  "text": " for the generated url"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "If the url is in the "
+                },
+                {
+                  "style": "strong",
+                  "text": "SQL Database"
+                },
+                {
+                  "text": ", fetch the paste contents from the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Object Store"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Else, return an error message for the user"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "REST API:"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "$ curl https://pastebin.com/api/v1/paste?shortlink=foobar"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Response:"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "{\n    \"paste_contents\": \"Hello World\"\n    \"created_at\": \"YYYY-MM-DD HH:MM:SS\"\n    \"expiration_length_in_minutes\": \"60\"\n}"
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Use case: Service tracks analytics of pages"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Since realtime analytics are not a requirement, we could simply "
+            },
+            {
+              "style": "strong",
+              "text": "MapReduce"
+            },
+            {
+              "text": " the "
+            },
+            {
+              "style": "strong",
+              "text": "Web Server"
+            },
+            {
+              "text": " logs to generate hit counts."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Clarify with your interviewer how much code you are expected to write"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "class HitCounts(MRJob):\n\n    def extract_url(self, line):\n        \"\"\"Extract the generated url from the log line.\"\"\"\n        ...\n\n    def extract_year_month(self, line):\n        \"\"\"Return the year and month portions of the timestamp.\"\"\"\n        ...\n\n    def mapper(self, _, line):\n        \"\"\"Parse each log line, extract and transform relevant lines.\n\n        Emit key value pairs of the form:\n\n        (2016-01, url0), 1\n        (2016-01, url0), 1\n        (2016-01, url1), 1\n        \"\"\"\n        url = self.extract_url(line)\n        period = self.extract_year_month(line)\n        yield (period, url), 1\n\n    def reducer(self, key, values):\n        \"\"\"Sum values for each key.\n\n        (2016-01, url0), 2\n        (2016-01, url1), 1\n        \"\"\"\n        yield key, sum(values)"
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Use case: Service deletes expired pastes"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "To delete expired pastes, we could just scan the "
+            },
+            {
+              "style": "strong",
+              "text": "SQL Database"
+            },
+            {
+              "text": " for all entries whose expiration timestamp are older than the current timestamp. All expired entries would then be deleted (or marked as expired) from the table."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "Step 4: Scale the design",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Identify and address bottlenecks, given the constraints."
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "src": "images/pastebin/4edXG0T.png",
+          "alt": "Imgur",
+          "caption": ""
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Important: Do not simply jump right into the final design from the initial design!"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "State you would do this iteratively: 1) "
+            },
+            {
+              "style": "strong",
+              "text": "Benchmark/Load Test"
+            },
+            {
+              "text": ", 2) "
+            },
+            {
+              "style": "strong",
+              "text": "Profile"
+            },
+            {
+              "text": " for bottlenecks 3) address bottlenecks while evaluating alternatives and trade-offs, and 4) repeat. See "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer/blob/master/solutions/system_design/scaling_aws/README.md",
+              "text": "Design a system that scales to millions of users on AWS"
+            },
+            {
+              "text": " as a sample on how to iteratively scale the initial design."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "It's important to discuss what bottlenecks you might encounter with the initial design and how you might address each of them. For example, what issues are addressed by adding a "
+            },
+            {
+              "style": "strong",
+              "text": "Load Balancer"
+            },
+            {
+              "text": " with multiple "
+            },
+            {
+              "style": "strong",
+              "text": "Web Servers"
+            },
+            {
+              "text": "? "
+            },
+            {
+              "style": "strong",
+              "text": "CDN"
+            },
+            {
+              "text": "? "
+            },
+            {
+              "style": "strong",
+              "text": "Master-Slave Replicas"
+            },
+            {
+              "text": "? What are the alternatives and "
+            },
+            {
+              "style": "strong",
+              "text": "Trade-Offs"
+            },
+            {
+              "text": " for each?"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We'll introduce some components to complete the design and to address scalability issues. Internal load balancers are not shown to reduce clutter."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "em",
+              "text": "To avoid repeating discussions"
+            },
+            {
+              "text": ", refer to the following "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#index-of-system-design-topics",
+              "text": "system design topics"
+            },
+            {
+              "text": " for main talking points, tradeoffs, and alternatives:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#domain-name-system",
+                  "text": "DNS"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#content-delivery-network",
+                  "text": "CDN"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#load-balancer",
+                  "text": "Load balancer"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#horizontal-scaling",
+                  "text": "Horizontal scaling"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#reverse-proxy-web-server",
+                  "text": "Web server (reverse proxy)"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#application-layer",
+                  "text": "API server (application layer)"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#cache",
+                  "text": "Cache"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#relational-database-management-system-rdbms",
+                  "text": "Relational database management system (RDBMS)"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#fail-over",
+                  "text": "SQL write master-slave failover"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#master-slave-replication",
+                  "text": "Master-slave replication"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#consistency-patterns",
+                  "text": "Consistency patterns"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#availability-patterns",
+                  "text": "Availability patterns"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "The "
+            },
+            {
+              "style": "strong",
+              "text": "Analytics Database"
+            },
+            {
+              "text": " could use a data warehousing solution such as Amazon Redshift or Google BigQuery."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "An "
+            },
+            {
+              "style": "strong",
+              "text": "Object Store"
+            },
+            {
+              "text": " such as Amazon S3 can comfortably handle the constraint of 12.7 GB of new content per month."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "To address the 40 "
+            },
+            {
+              "style": "em",
+              "text": "average"
+            },
+            {
+              "text": " read requests per second (higher at peak), traffic for popular content should be handled by the "
+            },
+            {
+              "style": "strong",
+              "text": "Memory Cache"
+            },
+            {
+              "text": " instead of the database. The "
+            },
+            {
+              "style": "strong",
+              "text": "Memory Cache"
+            },
+            {
+              "text": " is also useful for handling the unevenly distributed traffic and traffic spikes. The "
+            },
+            {
+              "style": "strong",
+              "text": "SQL Read Replicas"
+            },
+            {
+              "text": " should be able to handle the cache misses, as long as the replicas are not bogged down with replicating writes."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "4 "
+            },
+            {
+              "style": "em",
+              "text": "average"
+            },
+            {
+              "text": " paste writes per second (with higher at peak) should be do-able for a single "
+            },
+            {
+              "style": "strong",
+              "text": "SQL Write Master-Slave"
+            },
+            {
+              "text": ". Otherwise, we'll need to employ additional SQL scaling patterns:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#federation",
+                  "text": "Federation"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#sharding",
+                  "text": "Sharding"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#denormalization",
+                  "text": "Denormalization"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#sql-tuning",
+                  "text": "SQL Tuning"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We should also consider moving some data to a "
+            },
+            {
+              "style": "strong",
+              "text": "NoSQL Database"
+            },
+            {
+              "text": "."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "Additional talking points",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Additional topics to dive into, depending on the problem scope and time remaining."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "NoSQL"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#key-value-store",
+                  "text": "Key-value store"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#document-store",
+                  "text": "Document store"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#wide-column-store",
+                  "text": "Wide column store"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#graph-database",
+                  "text": "Graph database"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#sql-or-nosql",
+                  "text": "SQL vs NoSQL"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Caching"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Where to cache"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#client-caching",
+                  "text": "Client caching"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#cdn-caching",
+                  "text": "CDN caching"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#web-server-caching",
+                  "text": "Web server caching"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#database-caching",
+                  "text": "Database caching"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#application-caching",
+                  "text": "Application caching"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "What to cache"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#caching-at-the-database-query-level",
+                  "text": "Caching at the database query level"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#caching-at-the-object-level",
+                  "text": "Caching at the object level"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "When to update the cache"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#cache-aside",
+                  "text": "Cache-aside"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#write-through",
+                  "text": "Write-through"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#write-behind-write-back",
+                  "text": "Write-behind (write-back)"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#refresh-ahead",
+                  "text": "Refresh ahead"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Asynchronism and microservices"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#message-queues",
+                  "text": "Message queues"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#task-queues",
+                  "text": "Task queues"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#back-pressure",
+                  "text": "Back pressure"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#microservices",
+                  "text": "Microservices"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Communications"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Discuss tradeoffs:"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "External communication with clients - "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#representational-state-transfer-rest",
+                  "text": "HTTP APIs following REST"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Internal communications - "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#remote-procedure-call-rpc",
+                  "text": "RPC"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#service-discovery",
+                  "text": "Service discovery"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Security"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Refer to the "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#security",
+              "text": "security section"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Latency numbers"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "See "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#latency-numbers-every-programmer-should-know",
+              "text": "Latency numbers every programmer should know"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Ongoing"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Continue benchmarking and monitoring your system to address bottlenecks as they come up"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Scaling is an iterative process"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -30,11 +30,26 @@ docker compose -f compose.dev.yaml up    # the same dev server, with hot reload
 It is also reachable from a phone on the same Wi-Fi at
 `http://<this computer's IP>:5173/app/` (on a Mac: `ipconfig getifaddr en0`).
 
-### Personal copies of course material
+### The Library: questions and readings
 
-`npm run fetch-sources` saves the free chapters of ByteByteGo's _System Design
-Interview_ into `public/private-content/` for personal study. Git and Docker
-images ignore that folder: it must never be published.
+**Library** (under _In a nutshell_) lists interview questions and readings by
+source. A reading opens in the drawer beside the board (full screen on a
+phone, with **Board** to switch back); a question reveals its answer one step
+at a time, only when asked. Each has **My notes**, kept in the browser.
+
+`npm run fetch-sources [primer bytebytego karan sd101]` saves them:
+
+| Source                                                  | Where                     | Why                                     |
+| ------------------------------------------------------- | ------------------------- | --------------------------------------- |
+| System Design Primer: 8 worked questions                | `public/readings/`        | CC BY 4.0: committed, with credit       |
+| ByteByteGo _System Design Interview_: the free chapters | `public/private-content/` | All rights reserved: personal copy      |
+| karanpratapsingh/system-design: 5 interviews, a guide   | `public/private-content/` | CC BY-NC-ND 4.0: adapted, so not shared |
+| ByteByteGoHq/system-design-101: about 400 short guides  | `public/private-content/` | CC BY-NC-ND 4.0: adapted, so not shared |
+
+Git and Docker images ignore `public/private-content/`: it must never be
+published. System Design School and NeetCode are linked, never copied (their
+terms forbid it): their questions open on their sites or in a frame, from
+`src/content/questionLinks.json`.
 
 ## I want to…
 

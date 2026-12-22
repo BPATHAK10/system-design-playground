@@ -1,0 +1,3060 @@
+{
+  "id": "primer/scaling-aws",
+  "kind": "question",
+  "source": "System Design Primer",
+  "author": "Donne Martin",
+  "license": "CC BY 4.0",
+  "url": "https://github.com/donnemartin/system-design-primer/blob/master/solutions/system_design/scaling_aws/README.md",
+  "fetchedAt": "2026-12-22",
+  "title": "Design a system that scales to millions of users on AWS",
+  "intro": [
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "style": "em",
+          "text": "Note: This document links directly to relevant areas found in the "
+        },
+        {
+          "style": "em",
+          "href": "https://github.com/donnemartin/system-design-primer#index-of-system-design-topics",
+          "text": "system design topics"
+        },
+        {
+          "style": "em",
+          "text": " to avoid duplication. Refer to the linked content for general talking points, tradeoffs, and alternatives."
+        }
+      ]
+    }
+  ],
+  "sections": [
+    {
+      "heading": "Step 1: Outline use cases and constraints",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Gather requirements and scope the problem. Ask questions to clarify use cases and constraints. Discuss assumptions."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Without an interviewer to address clarifying questions, we'll define some use cases and constraints."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Use cases"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Solving this problem takes an iterative approach of: 1) "
+            },
+            {
+              "style": "strong",
+              "text": "Benchmark/Load Test"
+            },
+            {
+              "text": ", 2) "
+            },
+            {
+              "style": "strong",
+              "text": "Profile"
+            },
+            {
+              "text": " for bottlenecks 3) address bottlenecks while evaluating alternatives and trade-offs, and 4) repeat, which is good pattern for evolving basic designs to scalable designs."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Unless you have a background in AWS or are applying for a position that requires AWS knowledge, AWS-specific details are not a requirement. However, "
+            },
+            {
+              "style": "strong",
+              "text": "much of the principles discussed in this exercise can apply more generally outside of the AWS ecosystem."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "We'll scope the problem to handle only the following use cases"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "User"
+                },
+                {
+                  "text": " makes a read or write request"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Service"
+                },
+                {
+                  "text": " does processing, stores user data, then returns the results"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Service"
+                },
+                {
+                  "text": " needs to evolve from serving a small amount of users to millions of users"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Discuss general scaling patterns as we evolve an architecture to handle a large number of users and requests"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Service"
+                },
+                {
+                  "text": " has high availability"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Constraints and assumptions"
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "State assumptions"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Traffic is not evenly distributed"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Need for relational data"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Scale from 1 user to tens of millions of users"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Denote increase of users as:"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Users+"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Users++"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Users+++"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "..."
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "10 million users"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "1 billion writes per month"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "100 billion reads per month"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "100:1 read to write ratio"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "1 KB content per write"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Calculate usage"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Clarify with your interviewer if you should run back-of-the-envelope usage calculations."
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "1 TB of new content per month"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "1 KB per write * 1 billion writes per month"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "36 TB of new content in 3 years"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Assume most writes are from new content instead of updates to existing ones"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "400 writes per second on average"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "40,000 reads per second on average"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Handy conversion guide:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "2.5 million seconds per month"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "1 request per second = 2.5 million requests per month"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "40 requests per second = 100 million requests per month"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "400 requests per second = 1 billion requests per month"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "Step 2: Create a high level design",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Outline a high level design with all important components."
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "src": "images/scaling-aws/B8LDKD7.png",
+          "alt": "Imgur",
+          "caption": ""
+        }
+      ]
+    },
+    {
+      "heading": "Step 3: Design core components",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Dive into details for each core component."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Use case: User makes a read or write request"
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Goals"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "With only 1-2 users, you only need a basic setup"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Single box for simplicity"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Vertical scaling when needed"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Monitor to determine bottlenecks"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Start with a single box"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Web server"
+                },
+                {
+                  "text": " on EC2"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Storage for user data"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#relational-database-management-system-rdbms",
+                  "style": "strong",
+                  "text": "MySQL Database"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Use "
+            },
+            {
+              "style": "strong",
+              "text": "Vertical Scaling"
+            },
+            {
+              "text": ":"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Simply choose a bigger box"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Keep an eye on metrics to determine how to scale up"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Use basic monitoring to determine bottlenecks: CPU, memory, IO, network, etc"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "CloudWatch, top, nagios, statsd, graphite, etc"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Scaling vertically can get very expensive"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "No redundancy/failover"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "em",
+              "text": "Trade-offs, alternatives, and additional details:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The alternative to "
+                },
+                {
+                  "style": "strong",
+                  "text": "Vertical Scaling"
+                },
+                {
+                  "text": " is "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#horizontal-scaling",
+                  "style": "strong",
+                  "text": "Horizontal scaling"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Start with SQL, consider NoSQL"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "The constraints assume there is a need for relational data. We can start off using a "
+            },
+            {
+              "style": "strong",
+              "text": "MySQL Database"
+            },
+            {
+              "text": " on the single box."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "em",
+              "text": "Trade-offs, alternatives, and additional details:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "See the "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#relational-database-management-system-rdbms",
+                  "text": "Relational database management system (RDBMS)"
+                },
+                {
+                  "text": " section"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Discuss reasons to use "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#sql-or-nosql",
+                  "text": "SQL or NoSQL"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Assign a public static IP"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Elastic IPs provide a public endpoint whose IP doesn't change on reboot"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Helps with failover, just point the domain to a new IP"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Use a DNS"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Add a "
+            },
+            {
+              "style": "strong",
+              "text": "DNS"
+            },
+            {
+              "text": " such as Route 53 to map the domain to the instance's public IP."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "em",
+              "text": "Trade-offs, alternatives, and additional details:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "See the "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#domain-name-system",
+                  "text": "Domain name system"
+                },
+                {
+                  "text": " section"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Secure the web server"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Open up only necessary ports"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Allow the web server to respond to incoming requests from:"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "80 for HTTP"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "443 for HTTPS"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "22 for SSH to only whitelisted IPs"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Prevent the web server from initiating outbound connections"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "em",
+              "text": "Trade-offs, alternatives, and additional details:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "See the "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#security",
+                  "text": "Security"
+                },
+                {
+                  "text": " section"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "Step 4: Scale the design",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Identify and address bottlenecks, given the constraints."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Users+"
+        },
+        {
+          "type": "image",
+          "src": "images/scaling-aws/rrfjMXB.png",
+          "alt": "Imgur",
+          "caption": ""
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Assumptions"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Our user count is starting to pick up and the load is increasing on our single box. Our "
+            },
+            {
+              "style": "strong",
+              "text": "Benchmarks/Load Tests"
+            },
+            {
+              "text": " and "
+            },
+            {
+              "style": "strong",
+              "text": "Profiling"
+            },
+            {
+              "text": " are pointing to the "
+            },
+            {
+              "style": "strong",
+              "text": "MySQL Database"
+            },
+            {
+              "text": " taking up more and more memory and CPU resources, while the user content is filling up disk space."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We've been able to address these issues with "
+            },
+            {
+              "style": "strong",
+              "text": "Vertical Scaling"
+            },
+            {
+              "text": " so far. Unfortunately, this has become quite expensive and it doesn't allow for independent scaling of the "
+            },
+            {
+              "style": "strong",
+              "text": "MySQL Database"
+            },
+            {
+              "text": " and "
+            },
+            {
+              "style": "strong",
+              "text": "Web Server"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Goals"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Lighten load on the single box and allow for independent scaling"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Store static content separately in an "
+                },
+                {
+                  "style": "strong",
+                  "text": "Object Store"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Move the "
+                },
+                {
+                  "style": "strong",
+                  "text": "MySQL Database"
+                },
+                {
+                  "text": " to a separate box"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Disadvantages"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "These changes would increase complexity and would require changes to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                },
+                {
+                  "text": " to point to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Object Store"
+                },
+                {
+                  "text": " and the "
+                },
+                {
+                  "style": "strong",
+                  "text": "MySQL Database"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Additional security measures must be taken to secure the new components"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "AWS costs could also increase, but should be weighed with the costs of managing similar systems on your own"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Store static content separately"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Consider using a managed "
+                },
+                {
+                  "style": "strong",
+                  "text": "Object Store"
+                },
+                {
+                  "text": " like S3 to store static content"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Highly scalable and reliable"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Server side encryption"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Move static content to S3"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "User files"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "JS"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "CSS"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Images"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Videos"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Move the MySQL database to a separate box"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Consider using a service like RDS to manage the "
+                },
+                {
+                  "style": "strong",
+                  "text": "MySQL Database"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Simple to administer, scale"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Multiple availability zones"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Encryption at rest"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Secure the system"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Encrypt data in transit and at rest"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Use a Virtual Private Cloud"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Create a public subnet for the single "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                },
+                {
+                  "text": " so it can send and receive traffic from the internet"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Create a private subnet for everything else, preventing outside access"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Only open ports from whitelisted IPs for each component"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "These same patterns should be implemented for new components in the remainder of the exercise"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "em",
+              "text": "Trade-offs, alternatives, and additional details:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "See the "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#security",
+                  "text": "Security"
+                },
+                {
+                  "text": " section"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Users++"
+        },
+        {
+          "type": "image",
+          "src": "images/scaling-aws/raoFTXM.png",
+          "alt": "Imgur",
+          "caption": ""
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Assumptions"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Our "
+            },
+            {
+              "style": "strong",
+              "text": "Benchmarks/Load Tests"
+            },
+            {
+              "text": " and "
+            },
+            {
+              "style": "strong",
+              "text": "Profiling"
+            },
+            {
+              "text": " show that our single "
+            },
+            {
+              "style": "strong",
+              "text": "Web Server"
+            },
+            {
+              "text": " bottlenecks during peak hours, resulting in slow responses and in some cases, downtime. As the service matures, we'd also like to move towards higher availability and redundancy."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Goals"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The following goals attempt to address the scaling issues with the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Based on the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Benchmarks/Load Tests"
+                },
+                {
+                  "text": " and "
+                },
+                {
+                  "style": "strong",
+                  "text": "Profiling"
+                },
+                {
+                  "text": ", you might only need to implement one or two of these techniques"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Use "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#horizontal-scaling",
+                  "style": "strong",
+                  "text": "Horizontal Scaling"
+                },
+                {
+                  "text": " to handle increasing loads and to address single points of failure"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Add a "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#load-balancer",
+                  "style": "strong",
+                  "text": "Load Balancer"
+                },
+                {
+                  "text": " such as Amazon's ELB or HAProxy"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "ELB is highly available"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "If you are configuring your own "
+                },
+                {
+                  "style": "strong",
+                  "text": "Load Balancer"
+                },
+                {
+                  "text": ", setting up multiple servers in "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#active-active",
+                  "text": "active-active"
+                },
+                {
+                  "text": " or "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#active-passive",
+                  "text": "active-passive"
+                },
+                {
+                  "text": " in multiple availability zones will improve availability"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Terminate SSL on the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Load Balancer"
+                },
+                {
+                  "text": " to reduce computational load on backend servers and to simplify certificate administration"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Use multiple "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Servers"
+                },
+                {
+                  "text": " spread out over multiple availability zones"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Use multiple "
+                },
+                {
+                  "style": "strong",
+                  "text": "MySQL"
+                },
+                {
+                  "text": " instances in "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#master-slave-replication",
+                  "style": "strong",
+                  "text": "Master-Slave Failover"
+                },
+                {
+                  "text": " mode across multiple availability zones to improve redundancy"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Separate out the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Servers"
+                },
+                {
+                  "text": " from the "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#application-layer",
+                  "style": "strong",
+                  "text": "Application Servers"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Scale and configure both layers independently"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Web Servers"
+                },
+                {
+                  "text": " can run as a "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#reverse-proxy-web-server",
+                  "style": "strong",
+                  "text": "Reverse Proxy"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "For example, you can add "
+                },
+                {
+                  "style": "strong",
+                  "text": "Application Servers"
+                },
+                {
+                  "text": " handling "
+                },
+                {
+                  "style": "strong",
+                  "text": "Read APIs"
+                },
+                {
+                  "text": " while others handle "
+                },
+                {
+                  "style": "strong",
+                  "text": "Write APIs"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Move static (and some dynamic) content to a "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#content-delivery-network",
+                  "style": "strong",
+                  "text": "Content Delivery Network (CDN)"
+                },
+                {
+                  "text": " such as CloudFront to reduce load and latency"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "em",
+              "text": "Trade-offs, alternatives, and additional details:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "See the linked content above for details"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Users+++"
+        },
+        {
+          "type": "image",
+          "src": "images/scaling-aws/OZCxJr0.png",
+          "alt": "Imgur",
+          "caption": ""
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Note:"
+            },
+            {
+              "text": " "
+            },
+            {
+              "style": "strong",
+              "text": "Internal Load Balancers"
+            },
+            {
+              "text": " not shown to reduce clutter"
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Assumptions"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Our "
+            },
+            {
+              "style": "strong",
+              "text": "Benchmarks/Load Tests"
+            },
+            {
+              "text": " and "
+            },
+            {
+              "style": "strong",
+              "text": "Profiling"
+            },
+            {
+              "text": " show that we are read-heavy (100:1 with writes) and our database is suffering from poor performance from the high read requests."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Goals"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The following goals attempt to address the scaling issues with the "
+                },
+                {
+                  "style": "strong",
+                  "text": "MySQL Database"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Based on the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Benchmarks/Load Tests"
+                },
+                {
+                  "text": " and "
+                },
+                {
+                  "style": "strong",
+                  "text": "Profiling"
+                },
+                {
+                  "text": ", you might only need to implement one or two of these techniques"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Move the following data to a "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#cache",
+                  "style": "strong",
+                  "text": "Memory Cache"
+                },
+                {
+                  "text": " such as Elasticache to reduce load and latency:"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Frequently accessed content from "
+                },
+                {
+                  "style": "strong",
+                  "text": "MySQL"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "First, try to configure the "
+                },
+                {
+                  "style": "strong",
+                  "text": "MySQL Database"
+                },
+                {
+                  "text": " cache to see if that is sufficient to relieve the bottleneck before implementing a "
+                },
+                {
+                  "style": "strong",
+                  "text": "Memory Cache"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Session data from the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Servers"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Servers"
+                },
+                {
+                  "text": " become stateless, allowing for "
+                },
+                {
+                  "style": "strong",
+                  "text": "Autoscaling"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Reading 1 MB sequentially from memory takes about 250 microseconds, while reading from SSD takes 4x and from disk takes 80x longer."
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#latency-numbers-every-programmer-should-know",
+                  "text": "1"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Add "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#master-slave-replication",
+                  "style": "strong",
+                  "text": "MySQL Read Replicas"
+                },
+                {
+                  "text": " to reduce load on the write master"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Add more "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Servers"
+                },
+                {
+                  "text": " and "
+                },
+                {
+                  "style": "strong",
+                  "text": "Application Servers"
+                },
+                {
+                  "text": " to improve responsiveness"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "em",
+              "text": "Trade-offs, alternatives, and additional details:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "See the linked content above for details"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Add MySQL read replicas"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "In addition to adding and scaling a "
+                },
+                {
+                  "style": "strong",
+                  "text": "Memory Cache"
+                },
+                {
+                  "text": ", "
+                },
+                {
+                  "style": "strong",
+                  "text": "MySQL Read Replicas"
+                },
+                {
+                  "text": " can also help relieve load on the "
+                },
+                {
+                  "style": "strong",
+                  "text": "MySQL Write Master"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Add logic to "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                },
+                {
+                  "text": " to separate out writes and reads"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Add "
+                },
+                {
+                  "style": "strong",
+                  "text": "Load Balancers"
+                },
+                {
+                  "text": " in front of "
+                },
+                {
+                  "style": "strong",
+                  "text": "MySQL Read Replicas"
+                },
+                {
+                  "text": " (not pictured to reduce clutter)"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Most services are read-heavy vs write-heavy"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "em",
+              "text": "Trade-offs, alternatives, and additional details:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "See the "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#relational-database-management-system-rdbms",
+                  "text": "Relational database management system (RDBMS)"
+                },
+                {
+                  "text": " section"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Users++++"
+        },
+        {
+          "type": "image",
+          "src": "images/scaling-aws/3X8nmdL.png",
+          "alt": "Imgur",
+          "caption": ""
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Assumptions"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Our "
+            },
+            {
+              "style": "strong",
+              "text": "Benchmarks/Load Tests"
+            },
+            {
+              "text": " and "
+            },
+            {
+              "style": "strong",
+              "text": "Profiling"
+            },
+            {
+              "text": " show that our traffic spikes during regular business hours in the U.S. and drop significantly when users leave the office. We think we can cut costs by automatically spinning up and down servers based on actual load. We're a small shop so we'd like to automate as much of the DevOps as possible for "
+            },
+            {
+              "style": "strong",
+              "text": "Autoscaling"
+            },
+            {
+              "text": " and for the general operations."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Goals"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Add "
+                },
+                {
+                  "style": "strong",
+                  "text": "Autoscaling"
+                },
+                {
+                  "text": " to provision capacity as needed"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Keep up with traffic spikes"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Reduce costs by powering down unused instances"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Automate DevOps"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Chef, Puppet, Ansible, etc"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Continue monitoring metrics to address bottlenecks"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Host level"
+                },
+                {
+                  "text": " - Review a single EC2 instance"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Aggregate level"
+                },
+                {
+                  "text": " - Review load balancer stats"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Log analysis"
+                },
+                {
+                  "text": " - CloudWatch, CloudTrail, Loggly, Splunk, Sumo"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "External site performance"
+                },
+                {
+                  "text": " - Pingdom or New Relic"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Handle notifications and incidents"
+                },
+                {
+                  "text": " - PagerDuty"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Error Reporting"
+                },
+                {
+                  "text": " - Sentry"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Add autoscaling"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Consider a managed service such as AWS "
+                },
+                {
+                  "style": "strong",
+                  "text": "Autoscaling"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Create one group for each "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                },
+                {
+                  "text": " and one for each "
+                },
+                {
+                  "style": "strong",
+                  "text": "Application Server"
+                },
+                {
+                  "text": " type, place each group in multiple availability zones"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Set a min and max number of instances"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Trigger to scale up and down through CloudWatch"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Simple time of day metric for predictable loads or"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Metrics over a time period:"
+                }
+              ]
+            },
+            {
+              "depth": 3,
+              "content": [
+                {
+                  "text": "CPU load"
+                }
+              ]
+            },
+            {
+              "depth": 3,
+              "content": [
+                {
+                  "text": "Latency"
+                }
+              ]
+            },
+            {
+              "depth": 3,
+              "content": [
+                {
+                  "text": "Network traffic"
+                }
+              ]
+            },
+            {
+              "depth": 3,
+              "content": [
+                {
+                  "text": "Custom metric"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Disadvantages"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Autoscaling can introduce complexity"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "It could take some time before a system appropriately scales up to meet increased demand, or to scale down when demand drops"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Users+++++"
+        },
+        {
+          "type": "image",
+          "src": "images/scaling-aws/jj3A5N8.png",
+          "alt": "Imgur",
+          "caption": ""
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Note:"
+            },
+            {
+              "text": " "
+            },
+            {
+              "style": "strong",
+              "text": "Autoscaling"
+            },
+            {
+              "text": " groups not shown to reduce clutter"
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Assumptions"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "As the service continues to grow towards the figures outlined in the constraints, we iteratively run "
+            },
+            {
+              "style": "strong",
+              "text": "Benchmarks/Load Tests"
+            },
+            {
+              "text": " and "
+            },
+            {
+              "style": "strong",
+              "text": "Profiling"
+            },
+            {
+              "text": " to uncover and address new bottlenecks."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Goals"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We'll continue to address scaling issues due to the problem's constraints:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "If our "
+                },
+                {
+                  "style": "strong",
+                  "text": "MySQL Database"
+                },
+                {
+                  "text": " starts to grow too large, we might consider only storing a limited time period of data in the database, while storing the rest in a data warehouse such as Redshift"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "A data warehouse such as Redshift can comfortably handle the constraint of 1 TB of new content per month"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "With 40,000 average read requests per second, read traffic for popular content can be addressed by scaling the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Memory Cache"
+                },
+                {
+                  "text": ", which is also useful for handling the unevenly distributed traffic and traffic spikes"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "SQL Read Replicas"
+                },
+                {
+                  "text": " might have trouble handling the cache misses, we'll probably need to employ additional SQL scaling patterns"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "400 average writes per second (with presumably significantly higher peaks) might be tough for a single "
+                },
+                {
+                  "style": "strong",
+                  "text": "SQL Write Master-Slave"
+                },
+                {
+                  "text": ", also pointing to a need for additional scaling techniques"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "SQL scaling patterns include:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#federation",
+                  "text": "Federation"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#sharding",
+                  "text": "Sharding"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#denormalization",
+                  "text": "Denormalization"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#sql-tuning",
+                  "text": "SQL Tuning"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "To further address the high read and write requests, we should also consider moving appropriate data to a "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#nosql",
+              "style": "strong",
+              "text": "NoSQL Database"
+            },
+            {
+              "text": " such as DynamoDB."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We can further separate out our "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#application-layer",
+              "style": "strong",
+              "text": "Application Servers"
+            },
+            {
+              "text": " to allow for independent scaling. Batch processes or computations that do not need to be done in real-time can be done "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#asynchronism",
+              "style": "strong",
+              "text": "Asynchronously"
+            },
+            {
+              "text": " with "
+            },
+            {
+              "style": "strong",
+              "text": "Queues"
+            },
+            {
+              "text": " and "
+            },
+            {
+              "style": "strong",
+              "text": "Workers"
+            },
+            {
+              "text": ":"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "For example, in a photo service, the photo upload and the thumbnail creation can be separated:"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Client"
+                },
+                {
+                  "text": " uploads photo"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Application Server"
+                },
+                {
+                  "text": " puts a job in a "
+                },
+                {
+                  "style": "strong",
+                  "text": "Queue"
+                },
+                {
+                  "text": " such as SQS"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Worker Service"
+                },
+                {
+                  "text": " on EC2 or Lambda pulls work off the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Queue"
+                },
+                {
+                  "text": " then:"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Creates a thumbnail"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Updates a "
+                },
+                {
+                  "style": "strong",
+                  "text": "Database"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Stores the thumbnail in the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Object Store"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "em",
+              "text": "Trade-offs, alternatives, and additional details:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "See the linked content above for details"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "Additional talking points",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Additional topics to dive into, depending on the problem scope and time remaining."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "SQL scaling patterns"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#master-slave-replication",
+                  "text": "Read replicas"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#federation",
+                  "text": "Federation"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#sharding",
+                  "text": "Sharding"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#denormalization",
+                  "text": "Denormalization"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#sql-tuning",
+                  "text": "SQL Tuning"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "NoSQL"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#key-value-store",
+                  "text": "Key-value store"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#document-store",
+                  "text": "Document store"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#wide-column-store",
+                  "text": "Wide column store"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#graph-database",
+                  "text": "Graph database"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#sql-or-nosql",
+                  "text": "SQL vs NoSQL"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Caching"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Where to cache"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#client-caching",
+                  "text": "Client caching"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#cdn-caching",
+                  "text": "CDN caching"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#web-server-caching",
+                  "text": "Web server caching"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#database-caching",
+                  "text": "Database caching"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#application-caching",
+                  "text": "Application caching"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "What to cache"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#caching-at-the-database-query-level",
+                  "text": "Caching at the database query level"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#caching-at-the-object-level",
+                  "text": "Caching at the object level"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "When to update the cache"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#cache-aside",
+                  "text": "Cache-aside"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#write-through",
+                  "text": "Write-through"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#write-behind-write-back",
+                  "text": "Write-behind (write-back)"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#refresh-ahead",
+                  "text": "Refresh ahead"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Asynchronism and microservices"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#message-queues",
+                  "text": "Message queues"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#task-queues",
+                  "text": "Task queues"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#back-pressure",
+                  "text": "Back pressure"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#microservices",
+                  "text": "Microservices"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Communications"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Discuss tradeoffs:"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "External communication with clients - "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#representational-state-transfer-rest",
+                  "text": "HTTP APIs following REST"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Internal communications - "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#remote-procedure-call-rpc",
+                  "text": "RPC"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#service-discovery",
+                  "text": "Service discovery"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Security"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Refer to the "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#security",
+              "text": "security section"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Latency numbers"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "See "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#latency-numbers-every-programmer-should-know",
+              "text": "Latency numbers every programmer should know"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Ongoing"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Continue benchmarking and monitoring your system to address bottlenecks as they come up"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Scaling is an iterative process"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

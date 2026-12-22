@@ -1,0 +1,2293 @@
+{
+  "id": "primer/twitter",
+  "kind": "question",
+  "source": "System Design Primer",
+  "author": "Donne Martin",
+  "license": "CC BY 4.0",
+  "url": "https://github.com/donnemartin/system-design-primer/blob/master/solutions/system_design/twitter/README.md",
+  "fetchedAt": "2026-12-22",
+  "title": "Design the Twitter timeline and search",
+  "intro": [
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "style": "em",
+          "text": "Note: This document links directly to relevant areas found in the "
+        },
+        {
+          "style": "em",
+          "href": "https://github.com/donnemartin/system-design-primer#index-of-system-design-topics",
+          "text": "system design topics"
+        },
+        {
+          "style": "em",
+          "text": " to avoid duplication. Refer to the linked content for general talking points, tradeoffs, and alternatives."
+        }
+      ]
+    },
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "style": "strong",
+          "text": "Design the Facebook feed"
+        },
+        {
+          "text": " and "
+        },
+        {
+          "style": "strong",
+          "text": "Design Facebook search"
+        },
+        {
+          "text": " are similar questions."
+        }
+      ]
+    }
+  ],
+  "sections": [
+    {
+      "heading": "Step 1: Outline use cases and constraints",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Gather requirements and scope the problem. Ask questions to clarify use cases and constraints. Discuss assumptions."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Without an interviewer to address clarifying questions, we'll define some use cases and constraints."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Use cases"
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "We'll scope the problem to handle only the following use cases"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "User"
+                },
+                {
+                  "text": " posts a tweet"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Service"
+                },
+                {
+                  "text": " pushes tweets to followers, sending push notifications and emails"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "User"
+                },
+                {
+                  "text": " views the user timeline (activity from the user)"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "User"
+                },
+                {
+                  "text": " views the home timeline (activity from people the user is following)"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "User"
+                },
+                {
+                  "text": " searches keywords"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Service"
+                },
+                {
+                  "text": " has high availability"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Out of scope"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Service"
+                },
+                {
+                  "text": " pushes tweets to the Twitter Firehose and other streams"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Service"
+                },
+                {
+                  "text": " strips out tweets based on users' visibility settings"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Hide @reply if the user is not also following the person being replied to"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Respect 'hide retweets' setting"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Analytics"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Constraints and assumptions"
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "State assumptions"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "General"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Traffic is not evenly distributed"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Posting a tweet should be fast"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Fanning out a tweet to all of your followers should be fast, unless you have millions of followers"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "100 million active users"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "500 million tweets per day or 15 billion tweets per month"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Each tweet averages a fanout of 10 deliveries"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "5 billion total tweets delivered on fanout per day"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "150 billion tweets delivered on fanout per month"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "250 billion read requests per month"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "10 billion searches per month"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Timeline"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Viewing the timeline should be fast"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Twitter is more read heavy than write heavy"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Optimize for fast reads of tweets"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Ingesting tweets is write heavy"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Search"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Searching should be fast"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Search is read-heavy"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Calculate usage"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Clarify with your interviewer if you should run back-of-the-envelope usage calculations."
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Size per tweet:"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "style": "code",
+                  "text": "tweet_id"
+                },
+                {
+                  "text": " - 8 bytes"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "style": "code",
+                  "text": "user_id"
+                },
+                {
+                  "text": " - 32 bytes"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "style": "code",
+                  "text": "text"
+                },
+                {
+                  "text": " - 140 bytes"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "style": "code",
+                  "text": "media"
+                },
+                {
+                  "text": " - 10 KB average"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Total: ~10 KB"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "150 TB of new tweet content per month"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "10 KB per tweet * 500 million tweets per day * 30 days per month"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "5.4 PB of new tweet content in 3 years"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "100 thousand read requests per second"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "250 billion read requests per month * (400 requests per second / 1 billion requests per month)"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "6,000 tweets per second"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "15 billion tweets per month * (400 requests per second / 1 billion requests per month)"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "60 thousand tweets delivered on fanout per second"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "150 billion tweets delivered on fanout per month * (400 requests per second / 1 billion requests per month)"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "4,000 search requests per second"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "10 billion searches per month * (400 requests per second / 1 billion requests per month)"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Handy conversion guide:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "2.5 million seconds per month"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "1 request per second = 2.5 million requests per month"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "40 requests per second = 100 million requests per month"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "400 requests per second = 1 billion requests per month"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "Step 2: Create a high level design",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Outline a high level design with all important components."
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "src": "images/twitter/48tEA2j.png",
+          "alt": "Imgur",
+          "caption": ""
+        }
+      ]
+    },
+    {
+      "heading": "Step 3: Design core components",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Dive into details for each core component."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Use case: User posts a tweet"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We could store the user's own tweets to populate the user timeline (activity from the user) in a "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#relational-database-management-system-rdbms",
+              "text": "relational database"
+            },
+            {
+              "text": ". We should discuss the "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#sql-or-nosql",
+              "text": "use cases and tradeoffs between choosing SQL or NoSQL"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Delivering tweets and building the home timeline (activity from people the user is following) is trickier. Fanning out tweets to all followers (60 thousand tweets delivered on fanout per second) will overload a traditional "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#relational-database-management-system-rdbms",
+              "text": "relational database"
+            },
+            {
+              "text": ". We'll probably want to choose a data store with fast writes such as a "
+            },
+            {
+              "style": "strong",
+              "text": "NoSQL database"
+            },
+            {
+              "text": " or "
+            },
+            {
+              "style": "strong",
+              "text": "Memory Cache"
+            },
+            {
+              "text": ". Reading 1 MB sequentially from memory takes about 250 microseconds, while reading from SSD takes 4x and from disk takes 80x longer."
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#latency-numbers-every-programmer-should-know",
+              "text": "1"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We could store media such as photos or videos on an "
+            },
+            {
+              "style": "strong",
+              "text": "Object Store"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Client"
+                },
+                {
+                  "text": " posts a tweet to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                },
+                {
+                  "text": ", running as a "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#reverse-proxy-web-server",
+                  "text": "reverse proxy"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                },
+                {
+                  "text": " forwards the request to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Write API"
+                },
+                {
+                  "text": " server"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Write API"
+                },
+                {
+                  "text": " stores the tweet in the user's timeline on a "
+                },
+                {
+                  "style": "strong",
+                  "text": "SQL database"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Write API"
+                },
+                {
+                  "text": " contacts the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Fan Out Service"
+                },
+                {
+                  "text": ", which does the following:"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Queries the "
+                },
+                {
+                  "style": "strong",
+                  "text": "User Graph Service"
+                },
+                {
+                  "text": " to find the user's followers stored in the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Memory Cache"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Stores the tweet in the "
+                },
+                {
+                  "style": "em",
+                  "text": "home timeline of the user's followers"
+                },
+                {
+                  "text": " in a "
+                },
+                {
+                  "style": "strong",
+                  "text": "Memory Cache"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "O(n) operation: 1,000 followers = 1,000 lookups and inserts"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Stores the tweet in the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Search Index Service"
+                },
+                {
+                  "text": " to enable fast searching"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Stores media in the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Object Store"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Uses the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Notification Service"
+                },
+                {
+                  "text": " to send out push notifications to followers:"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Uses a "
+                },
+                {
+                  "style": "strong",
+                  "text": "Queue"
+                },
+                {
+                  "text": " (not pictured) to asynchronously send out notifications"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Clarify with your interviewer how much code you are expected to write"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "If our "
+            },
+            {
+              "style": "strong",
+              "text": "Memory Cache"
+            },
+            {
+              "text": " is Redis, we could use a native Redis list with the following structure:"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "           tweet n+2                   tweet n+1                   tweet n\n| 8 bytes   8 bytes  1 byte | 8 bytes   8 bytes  1 byte | 8 bytes   8 bytes  1 byte |\n| tweet_id  user_id  meta   | tweet_id  user_id  meta   | tweet_id  user_id  meta   |"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "The new tweet would be placed in the "
+            },
+            {
+              "style": "strong",
+              "text": "Memory Cache"
+            },
+            {
+              "text": ", which populates the user's home timeline (activity from people the user is following)."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We'll use a public "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#representational-state-transfer-rest",
+              "style": "strong",
+              "text": "REST API"
+            },
+            {
+              "text": ":"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "$ curl -X POST --data '{ \"user_id\": \"123\", \"auth_token\": \"ABC123\", \\\n    \"status\": \"hello world!\", \"media_ids\": \"ABC987\" }' \\\n    https://twitter.com/api/v1/tweet"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Response:"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "{\n    \"created_at\": \"Wed Sep 05 00:37:15 +0000 2012\",\n    \"status\": \"hello world!\",\n    \"tweet_id\": \"987\",\n    \"user_id\": \"123\",\n    ...\n}"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "For internal communications, we could use "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#remote-procedure-call-rpc",
+              "text": "Remote Procedure Calls"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Use case: User views the home timeline"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Client"
+                },
+                {
+                  "text": " posts a home timeline request to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                },
+                {
+                  "text": " forwards the request to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Read API"
+                },
+                {
+                  "text": " server"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Read API"
+                },
+                {
+                  "text": " server contacts the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Timeline Service"
+                },
+                {
+                  "text": ", which does the following:"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Gets the timeline data stored in the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Memory Cache"
+                },
+                {
+                  "text": ", containing tweet ids and user ids - O(1)"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Queries the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Tweet Info Service"
+                },
+                {
+                  "text": " with a "
+                },
+                {
+                  "href": "http://redis.io/commands/mget",
+                  "text": "multiget"
+                },
+                {
+                  "text": " to obtain additional info about the tweet ids - O(n)"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Queries the "
+                },
+                {
+                  "style": "strong",
+                  "text": "User Info Service"
+                },
+                {
+                  "text": " with a multiget to obtain additional info about the user ids - O(n)"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "REST API:"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "$ curl https://twitter.com/api/v1/home_timeline?user_id=123"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Response:"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "{\n    \"user_id\": \"456\",\n    \"tweet_id\": \"123\",\n    \"status\": \"foo\"\n},\n{\n    \"user_id\": \"789\",\n    \"tweet_id\": \"456\",\n    \"status\": \"bar\"\n},\n{\n    \"user_id\": \"789\",\n    \"tweet_id\": \"579\",\n    \"status\": \"baz\"\n},"
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Use case: User views the user timeline"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Client"
+                },
+                {
+                  "text": " posts a user timeline request to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                },
+                {
+                  "text": " forwards the request to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Read API"
+                },
+                {
+                  "text": " server"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Read API"
+                },
+                {
+                  "text": " retrieves the user timeline from the "
+                },
+                {
+                  "style": "strong",
+                  "text": "SQL Database"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "The REST API would be similar to the home timeline, except all tweets would come from the user as opposed to the people the user is following."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Use case: User searches keywords"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Client"
+                },
+                {
+                  "text": " sends a search request to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                },
+                {
+                  "text": " forwards the request to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Search API"
+                },
+                {
+                  "text": " server"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Search API"
+                },
+                {
+                  "text": " contacts the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Search Service"
+                },
+                {
+                  "text": ", which does the following:"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Parses/tokenizes the input query, determining what needs to be searched"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Removes markup"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Breaks up the text into terms"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Fixes typos"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Normalizes capitalization"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Converts the query to use boolean operations"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Queries the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Search Cluster"
+                },
+                {
+                  "text": " (ie "
+                },
+                {
+                  "href": "https://lucene.apache.org/",
+                  "text": "Lucene"
+                },
+                {
+                  "text": ") for the results:"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#under-development",
+                  "text": "Scatter gathers"
+                },
+                {
+                  "text": " each server in the cluster to determine if there are any results for the query"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Merges, ranks, sorts, and returns the results"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "REST API:"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "$ curl https://twitter.com/api/v1/search?query=hello+world"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "The response would be similar to that of the home timeline, except for tweets matching the given query."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "Step 4: Scale the design",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Identify and address bottlenecks, given the constraints."
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "src": "images/twitter/jrUBAF7.png",
+          "alt": "Imgur",
+          "caption": ""
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Important: Do not simply jump right into the final design from the initial design!"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "State you would 1) "
+            },
+            {
+              "style": "strong",
+              "text": "Benchmark/Load Test"
+            },
+            {
+              "text": ", 2) "
+            },
+            {
+              "style": "strong",
+              "text": "Profile"
+            },
+            {
+              "text": " for bottlenecks 3) address bottlenecks while evaluating alternatives and trade-offs, and 4) repeat. See "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer/blob/master/solutions/system_design/scaling_aws/README.md",
+              "text": "Design a system that scales to millions of users on AWS"
+            },
+            {
+              "text": " as a sample on how to iteratively scale the initial design."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "It's important to discuss what bottlenecks you might encounter with the initial design and how you might address each of them. For example, what issues are addressed by adding a "
+            },
+            {
+              "style": "strong",
+              "text": "Load Balancer"
+            },
+            {
+              "text": " with multiple "
+            },
+            {
+              "style": "strong",
+              "text": "Web Servers"
+            },
+            {
+              "text": "? "
+            },
+            {
+              "style": "strong",
+              "text": "CDN"
+            },
+            {
+              "text": "? "
+            },
+            {
+              "style": "strong",
+              "text": "Master-Slave Replicas"
+            },
+            {
+              "text": "? What are the alternatives and "
+            },
+            {
+              "style": "strong",
+              "text": "Trade-Offs"
+            },
+            {
+              "text": " for each?"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We'll introduce some components to complete the design and to address scalability issues. Internal load balancers are not shown to reduce clutter."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "em",
+              "text": "To avoid repeating discussions"
+            },
+            {
+              "text": ", refer to the following "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#index-of-system-design-topics",
+              "text": "system design topics"
+            },
+            {
+              "text": " for main talking points, tradeoffs, and alternatives:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#domain-name-system",
+                  "text": "DNS"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#content-delivery-network",
+                  "text": "CDN"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#load-balancer",
+                  "text": "Load balancer"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#horizontal-scaling",
+                  "text": "Horizontal scaling"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#reverse-proxy-web-server",
+                  "text": "Web server (reverse proxy)"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#application-layer",
+                  "text": "API server (application layer)"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#cache",
+                  "text": "Cache"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#relational-database-management-system-rdbms",
+                  "text": "Relational database management system (RDBMS)"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#fail-over",
+                  "text": "SQL write master-slave failover"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#master-slave-replication",
+                  "text": "Master-slave replication"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#consistency-patterns",
+                  "text": "Consistency patterns"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#availability-patterns",
+                  "text": "Availability patterns"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "The "
+            },
+            {
+              "style": "strong",
+              "text": "Fanout Service"
+            },
+            {
+              "text": " is a potential bottleneck. Twitter users with millions of followers could take several minutes to have their tweets go through the fanout process. This could lead to race conditions with @replies to the tweet, which we could mitigate by re-ordering the tweets at serve time."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We could also avoid fanning out tweets from highly-followed users. Instead, we could search to find tweets for highly-followed users, merge the search results with the user's home timeline results, then re-order the tweets at serve time."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Additional optimizations include:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Keep only several hundred tweets for each home timeline in the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Memory Cache"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Keep only active users' home timeline info in the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Memory Cache"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "If a user was not previously active in the past 30 days, we could rebuild the timeline from the "
+                },
+                {
+                  "style": "strong",
+                  "text": "SQL Database"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Query the "
+                },
+                {
+                  "style": "strong",
+                  "text": "User Graph Service"
+                },
+                {
+                  "text": " to determine who the user is following"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Get the tweets from the "
+                },
+                {
+                  "style": "strong",
+                  "text": "SQL Database"
+                },
+                {
+                  "text": " and add them to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Memory Cache"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Store only a month of tweets in the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Tweet Info Service"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Store only active users in the "
+                },
+                {
+                  "style": "strong",
+                  "text": "User Info Service"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Search Cluster"
+                },
+                {
+                  "text": " would likely need to keep the tweets in memory to keep latency low"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We'll also want to address the bottleneck with the "
+            },
+            {
+              "style": "strong",
+              "text": "SQL Database"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Although the "
+            },
+            {
+              "style": "strong",
+              "text": "Memory Cache"
+            },
+            {
+              "text": " should reduce the load on the database, it is unlikely the "
+            },
+            {
+              "style": "strong",
+              "text": "SQL Read Replicas"
+            },
+            {
+              "text": " alone would be enough to handle the cache misses. We'll probably need to employ additional SQL scaling patterns."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "The high volume of writes would overwhelm a single "
+            },
+            {
+              "style": "strong",
+              "text": "SQL Write Master-Slave"
+            },
+            {
+              "text": ", also pointing to a need for additional scaling techniques."
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#federation",
+                  "text": "Federation"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#sharding",
+                  "text": "Sharding"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#denormalization",
+                  "text": "Denormalization"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#sql-tuning",
+                  "text": "SQL Tuning"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We should also consider moving some data to a "
+            },
+            {
+              "style": "strong",
+              "text": "NoSQL Database"
+            },
+            {
+              "text": "."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "Additional talking points",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Additional topics to dive into, depending on the problem scope and time remaining."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "NoSQL"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#key-value-store",
+                  "text": "Key-value store"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#document-store",
+                  "text": "Document store"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#wide-column-store",
+                  "text": "Wide column store"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#graph-database",
+                  "text": "Graph database"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#sql-or-nosql",
+                  "text": "SQL vs NoSQL"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Caching"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Where to cache"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#client-caching",
+                  "text": "Client caching"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#cdn-caching",
+                  "text": "CDN caching"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#web-server-caching",
+                  "text": "Web server caching"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#database-caching",
+                  "text": "Database caching"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#application-caching",
+                  "text": "Application caching"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "What to cache"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#caching-at-the-database-query-level",
+                  "text": "Caching at the database query level"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#caching-at-the-object-level",
+                  "text": "Caching at the object level"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "When to update the cache"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#cache-aside",
+                  "text": "Cache-aside"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#write-through",
+                  "text": "Write-through"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#write-behind-write-back",
+                  "text": "Write-behind (write-back)"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#refresh-ahead",
+                  "text": "Refresh ahead"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Asynchronism and microservices"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#message-queues",
+                  "text": "Message queues"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#task-queues",
+                  "text": "Task queues"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#back-pressure",
+                  "text": "Back pressure"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#microservices",
+                  "text": "Microservices"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Communications"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Discuss tradeoffs:"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "External communication with clients - "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#representational-state-transfer-rest",
+                  "text": "HTTP APIs following REST"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Internal communications - "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#remote-procedure-call-rpc",
+                  "text": "RPC"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#service-discovery",
+                  "text": "Service discovery"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Security"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Refer to the "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#security",
+              "text": "security section"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Latency numbers"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "See "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#latency-numbers-every-programmer-should-know",
+              "text": "Latency numbers every programmer should know"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Ongoing"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Continue benchmarking and monitoring your system to address bottlenecks as they come up"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Scaling is an iterative process"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

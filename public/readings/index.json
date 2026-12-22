@@ -1,0 +1,61 @@
+{
+  "sources": [
+    {
+      "name": "System Design Primer",
+      "author": "Donne Martin",
+      "license": "CC BY 4.0",
+      "url": "https://github.com/donnemartin/system-design-primer",
+      "personal": false,
+      "items": [
+        {
+          "id": "primer/pastebin",
+          "title": "Design Pastebin.com (or Bit.ly)",
+          "kind": "question",
+          "file": "primer/pastebin.json"
+        },
+        {
+          "id": "primer/twitter",
+          "title": "Design the Twitter timeline and search",
+          "kind": "question",
+          "file": "primer/twitter.json"
+        },
+        {
+          "id": "primer/web-crawler",
+          "title": "Design a web crawler",
+          "kind": "question",
+          "file": "primer/web-crawler.json"
+        },
+        {
+          "id": "primer/mint",
+          "title": "Design Mint.com",
+          "kind": "question",
+          "file": "primer/mint.json"
+        },
+        {
+          "id": "primer/social-graph",
+          "title": "Design the data structures for a social network",
+          "kind": "question",
+          "file": "primer/social-graph.json"
+        },
+        {
+          "id": "primer/query-cache",
+          "title": "Design a key-value cache to save the results of the most recent web server queries",
+          "kind": "question",
+          "file": "primer/query-cache.json"
+        },
+        {
+          "id": "primer/sales-rank",
+          "title": "Design Amazon's sales rank by category feature",
+          "kind": "question",
+          "file": "primer/sales-rank.json"
+        },
+        {
+          "id": "primer/scaling-aws",
+          "title": "Design a system that scales to millions of users on AWS",
+          "kind": "question",
+          "file": "primer/scaling-aws.json"
+        }
+      ]
+    }
+  ]
+}

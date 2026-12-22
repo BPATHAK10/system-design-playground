@@ -1,0 +1,1504 @@
+{
+  "id": "primer/social-graph",
+  "kind": "question",
+  "source": "System Design Primer",
+  "author": "Donne Martin",
+  "license": "CC BY 4.0",
+  "url": "https://github.com/donnemartin/system-design-primer/blob/master/solutions/system_design/social_graph/README.md",
+  "fetchedAt": "2026-12-22",
+  "title": "Design the data structures for a social network",
+  "intro": [
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "style": "em",
+          "text": "Note: This document links directly to relevant areas found in the "
+        },
+        {
+          "style": "em",
+          "href": "https://github.com/donnemartin/system-design-primer#index-of-system-design-topics",
+          "text": "system design topics"
+        },
+        {
+          "style": "em",
+          "text": " to avoid duplication. Refer to the linked content for general talking points, tradeoffs, and alternatives."
+        }
+      ]
+    }
+  ],
+  "sections": [
+    {
+      "heading": "Step 1: Outline use cases and constraints",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Gather requirements and scope the problem. Ask questions to clarify use cases and constraints. Discuss assumptions."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Without an interviewer to address clarifying questions, we'll define some use cases and constraints."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Use cases"
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "We'll scope the problem to handle only the following use cases"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "User"
+                },
+                {
+                  "text": " searches for someone and sees the shortest path to the searched person"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Service"
+                },
+                {
+                  "text": " has high availability"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Constraints and assumptions"
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "State assumptions"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Traffic is not evenly distributed"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Some searches are more popular than others, while others are only executed once"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Graph data won't fit on a single machine"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Graph edges are unweighted"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "100 million users"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "50 friends per user average"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "1 billion friend searches per month"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Exercise the use of more traditional systems - don't use graph-specific solutions such as "
+            },
+            {
+              "href": "http://graphql.org/",
+              "text": "GraphQL"
+            },
+            {
+              "text": " or a graph database like "
+            },
+            {
+              "href": "https://neo4j.com/",
+              "text": "Neo4j"
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Calculate usage"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Clarify with your interviewer if you should run back-of-the-envelope usage calculations."
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "5 billion friend relationships"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "100 million users * 50 friends per user average"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "400 search requests per second"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Handy conversion guide:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "2.5 million seconds per month"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "1 request per second = 2.5 million requests per month"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "40 requests per second = 100 million requests per month"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "400 requests per second = 1 billion requests per month"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "Step 2: Create a high level design",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Outline a high level design with all important components."
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "src": "images/social-graph/wxXyq2J.png",
+          "alt": "Imgur",
+          "caption": ""
+        }
+      ]
+    },
+    {
+      "heading": "Step 3: Design core components",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Dive into details for each core component."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Use case: User searches for someone and sees the shortest path to the searched person"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Clarify with your interviewer how much code you are expected to write"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Without the constraint of millions of users (vertices) and billions of friend relationships (edges), we could solve this unweighted shortest path task with a general BFS approach:"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "class Graph(Graph):\n\n    def shortest_path(self, source, dest):\n        if source is None or dest is None:\n            return None\n        if source is dest:\n            return [source.key]\n        prev_node_keys = self._shortest_path(source, dest)\n        if prev_node_keys is None:\n            return None\n        else:\n            path_ids = [dest.key]\n            prev_node_key = prev_node_keys[dest.key]\n            while prev_node_key is not None:\n                path_ids.append(prev_node_key)\n                prev_node_key = prev_node_keys[prev_node_key]\n            return path_ids[::-1]\n\n    def _shortest_path(self, source, dest):\n        queue = deque()\n        queue.append(source)\n        prev_node_keys = {source.key: None}\n        source.visit_state = State.visited\n        while queue:\n            node = queue.popleft()\n            if node is dest:\n                return prev_node_keys\n            prev_node = node\n            for adj_node in node.adj_nodes.values():\n                if adj_node.visit_state == State.unvisited:\n                    queue.append(adj_node)\n                    prev_node_keys[adj_node.key] = prev_node.key\n                    adj_node.visit_state = State.visited\n        return None"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We won't be able to fit all users on the same machine, we'll need to "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#sharding",
+              "text": "shard"
+            },
+            {
+              "text": " users across "
+            },
+            {
+              "style": "strong",
+              "text": "Person Servers"
+            },
+            {
+              "text": " and access them with a "
+            },
+            {
+              "style": "strong",
+              "text": "Lookup Service"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Client"
+                },
+                {
+                  "text": " sends a request to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                },
+                {
+                  "text": ", running as a "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#reverse-proxy-web-server",
+                  "text": "reverse proxy"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                },
+                {
+                  "text": " forwards the request to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Search API"
+                },
+                {
+                  "text": " server"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Search API"
+                },
+                {
+                  "text": " server forwards the request to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "User Graph Service"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "User Graph Service"
+                },
+                {
+                  "text": " does the following:"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Uses the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Lookup Service"
+                },
+                {
+                  "text": " to find the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Person Server"
+                },
+                {
+                  "text": " where the current user's info is stored"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Finds the appropriate "
+                },
+                {
+                  "style": "strong",
+                  "text": "Person Server"
+                },
+                {
+                  "text": " to retrieve the current user's list of "
+                },
+                {
+                  "style": "code",
+                  "text": "friend_ids"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Runs a BFS search using the current user as the "
+                },
+                {
+                  "style": "code",
+                  "text": "source"
+                },
+                {
+                  "text": " and the current user's "
+                },
+                {
+                  "style": "code",
+                  "text": "friend_ids"
+                },
+                {
+                  "text": " as the ids for each "
+                },
+                {
+                  "style": "code",
+                  "text": "adjacent_node"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "To get the "
+                },
+                {
+                  "style": "code",
+                  "text": "adjacent_node"
+                },
+                {
+                  "text": " from a given id:"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "User Graph Service"
+                },
+                {
+                  "text": " will "
+                },
+                {
+                  "style": "em",
+                  "text": "again"
+                },
+                {
+                  "text": " need to communicate with the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Lookup Service"
+                },
+                {
+                  "text": " to determine which "
+                },
+                {
+                  "style": "strong",
+                  "text": "Person Server"
+                },
+                {
+                  "text": " stores the"
+                },
+                {
+                  "style": "code",
+                  "text": "adjacent_node"
+                },
+                {
+                  "text": " matching the given id (potential for optimization)"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Clarify with your interviewer how much code you should be writing"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Note"
+            },
+            {
+              "text": ": Error handling is excluded below for simplicity. Ask if you should code proper error handing."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Lookup Service"
+            },
+            {
+              "text": " implementation:"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "class LookupService(object):\n\n    def __init__(self):\n        self.lookup = self._init_lookup()  # key: person_id, value: person_server\n\n    def _init_lookup(self):\n        ...\n\n    def lookup_person_server(self, person_id):\n        return self.lookup[person_id]"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Person Server"
+            },
+            {
+              "text": " implementation:"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "class PersonServer(object):\n\n    def __init__(self):\n        self.people = {}  # key: person_id, value: person\n\n    def add_person(self, person):\n        ...\n\n    def people(self, ids):\n        results = []\n        for id in ids:\n            if id in self.people:\n                results.append(self.people[id])\n        return results"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Person"
+            },
+            {
+              "text": " implementation:"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "class Person(object):\n\n    def __init__(self, id, name, friend_ids):\n        self.id = id\n        self.name = name\n        self.friend_ids = friend_ids"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "User Graph Service"
+            },
+            {
+              "text": " implementation:"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "class UserGraphService(object):\n\n    def __init__(self, lookup_service):\n        self.lookup_service = lookup_service\n\n    def person(self, person_id):\n        person_server = self.lookup_service.lookup_person_server(person_id)\n        return person_server.people([person_id])\n\n    def shortest_path(self, source_key, dest_key):\n        if source_key is None or dest_key is None:\n            return None\n        if source_key is dest_key:\n            return [source_key]\n        prev_node_keys = self._shortest_path(source_key, dest_key)\n        if prev_node_keys is None:\n            return None\n        else:\n            # Iterate through the path_ids backwards, starting at dest_key\n            path_ids = [dest_key]\n            prev_node_key = prev_node_keys[dest_key]\n            while prev_node_key is not None:\n                path_ids.append(prev_node_key)\n                prev_node_key = prev_node_keys[prev_node_key]\n            # Reverse the list since we iterated backwards\n            return path_ids[::-1]\n\n    def _shortest_path(self, source_key, dest_key, path):\n        # Use the id to get the Person\n        source = self.person(source_key)\n        # Update our bfs queue\n        queue = deque()\n        queue.append(source)\n        # prev_node_keys keeps track of each hop from\n        # the source_key to the dest_key\n        prev_node_keys = {source_key: None}\n        # We'll use visited_ids to keep track of which nodes we've\n        # visited, which can be different from a typical bfs where\n        # this can be stored in the node itself\n        visited_ids = set()\n        visited_ids.add(source.id)\n        while queue:\n            node = queue.popleft()\n            if node.key is dest_key:\n                return prev_node_keys\n            prev_node = node\n            for friend_id in node.friend_ids:\n                if friend_id not in visited_ids:\n                    friend_node = self.person(friend_id)\n                    queue.append(friend_node)\n                    prev_node_keys[friend_id] = prev_node.key\n                    visited_ids.add(friend_id)\n        return None"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We'll use a public "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#representational-state-transfer-rest",
+              "style": "strong",
+              "text": "REST API"
+            },
+            {
+              "text": ":"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "$ curl https://social.com/api/v1/friend_search?person_id=1234"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Response:"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "{\n    \"person_id\": \"100\",\n    \"name\": \"foo\",\n    \"link\": \"https://social.com/foo\",\n},\n{\n    \"person_id\": \"53\",\n    \"name\": \"bar\",\n    \"link\": \"https://social.com/bar\",\n},\n{\n    \"person_id\": \"1234\",\n    \"name\": \"baz\",\n    \"link\": \"https://social.com/baz\",\n},"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "For internal communications, we could use "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#remote-procedure-call-rpc",
+              "text": "Remote Procedure Calls"
+            },
+            {
+              "text": "."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "Step 4: Scale the design",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Identify and address bottlenecks, given the constraints."
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "src": "images/social-graph/cdCv5g7.png",
+          "alt": "Imgur",
+          "caption": ""
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Important: Do not simply jump right into the final design from the initial design!"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "State you would 1) "
+            },
+            {
+              "style": "strong",
+              "text": "Benchmark/Load Test"
+            },
+            {
+              "text": ", 2) "
+            },
+            {
+              "style": "strong",
+              "text": "Profile"
+            },
+            {
+              "text": " for bottlenecks 3) address bottlenecks while evaluating alternatives and trade-offs, and 4) repeat. See "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer/blob/master/solutions/system_design/scaling_aws/README.md",
+              "text": "Design a system that scales to millions of users on AWS"
+            },
+            {
+              "text": " as a sample on how to iteratively scale the initial design."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "It's important to discuss what bottlenecks you might encounter with the initial design and how you might address each of them. For example, what issues are addressed by adding a "
+            },
+            {
+              "style": "strong",
+              "text": "Load Balancer"
+            },
+            {
+              "text": " with multiple "
+            },
+            {
+              "style": "strong",
+              "text": "Web Servers"
+            },
+            {
+              "text": "? "
+            },
+            {
+              "style": "strong",
+              "text": "CDN"
+            },
+            {
+              "text": "? "
+            },
+            {
+              "style": "strong",
+              "text": "Master-Slave Replicas"
+            },
+            {
+              "text": "? What are the alternatives and "
+            },
+            {
+              "style": "strong",
+              "text": "Trade-Offs"
+            },
+            {
+              "text": " for each?"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We'll introduce some components to complete the design and to address scalability issues. Internal load balancers are not shown to reduce clutter."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "em",
+              "text": "To avoid repeating discussions"
+            },
+            {
+              "text": ", refer to the following "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#index-of-system-design-topics",
+              "text": "system design topics"
+            },
+            {
+              "text": " for main talking points, tradeoffs, and alternatives:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#domain-name-system",
+                  "text": "DNS"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#load-balancer",
+                  "text": "Load balancer"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#horizontal-scaling",
+                  "text": "Horizontal scaling"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#reverse-proxy-web-server",
+                  "text": "Web server (reverse proxy)"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#application-layer",
+                  "text": "API server (application layer)"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#cache",
+                  "text": "Cache"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#consistency-patterns",
+                  "text": "Consistency patterns"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#availability-patterns",
+                  "text": "Availability patterns"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "To address the constraint of 400 "
+            },
+            {
+              "style": "em",
+              "text": "average"
+            },
+            {
+              "text": " read requests per second (higher at peak), person data can be served from a "
+            },
+            {
+              "style": "strong",
+              "text": "Memory Cache"
+            },
+            {
+              "text": " such as Redis or Memcached to reduce response times and to reduce traffic to downstream services. This could be especially useful for people who do multiple searches in succession and for people who are well-connected. Reading 1 MB sequentially from memory takes about 250 microseconds, while reading from SSD takes 4x and from disk takes 80x longer."
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#latency-numbers-every-programmer-should-know",
+              "text": "1"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Below are further optimizations:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Store complete or partial BFS traversals to speed up subsequent lookups in the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Memory Cache"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Batch compute offline then store complete or partial BFS traversals to speed up subsequent lookups in a "
+                },
+                {
+                  "style": "strong",
+                  "text": "NoSQL Database"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Reduce machine jumps by batching together friend lookups hosted on the same "
+                },
+                {
+                  "style": "strong",
+                  "text": "Person Server"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#sharding",
+                  "text": "Shard"
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "style": "strong",
+                  "text": "Person Servers"
+                },
+                {
+                  "text": " by location to further improve this, as friends generally live closer to each other"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Do two BFS searches at the same time, one starting from the source, and one from the destination, then merge the two paths"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Start the BFS search from people with large numbers of friends, as they are more likely to reduce the number of "
+                },
+                {
+                  "href": "https://en.wikipedia.org/wiki/Six_degrees_of_separation",
+                  "text": "degrees of separation"
+                },
+                {
+                  "text": " between the current user and the search target"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Set a limit based on time or number of hops before asking the user if they want to continue searching, as searching could take a considerable amount of time in some cases"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Use a "
+                },
+                {
+                  "style": "strong",
+                  "text": "Graph Database"
+                },
+                {
+                  "text": " such as "
+                },
+                {
+                  "href": "https://neo4j.com/",
+                  "text": "Neo4j"
+                },
+                {
+                  "text": " or a graph-specific query language such as "
+                },
+                {
+                  "href": "http://graphql.org/",
+                  "text": "GraphQL"
+                },
+                {
+                  "text": " (if there were no constraint preventing the use of "
+                },
+                {
+                  "style": "strong",
+                  "text": "Graph Databases"
+                },
+                {
+                  "text": ")"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "Additional talking points",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Additional topics to dive into, depending on the problem scope and time remaining."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "SQL scaling patterns"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#master-slave-replication",
+                  "text": "Read replicas"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#federation",
+                  "text": "Federation"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#sharding",
+                  "text": "Sharding"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#denormalization",
+                  "text": "Denormalization"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#sql-tuning",
+                  "text": "SQL Tuning"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "NoSQL"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#key-value-store",
+                  "text": "Key-value store"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#document-store",
+                  "text": "Document store"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#wide-column-store",
+                  "text": "Wide column store"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#graph-database",
+                  "text": "Graph database"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#sql-or-nosql",
+                  "text": "SQL vs NoSQL"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Caching"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Where to cache"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#client-caching",
+                  "text": "Client caching"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#cdn-caching",
+                  "text": "CDN caching"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#web-server-caching",
+                  "text": "Web server caching"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#database-caching",
+                  "text": "Database caching"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#application-caching",
+                  "text": "Application caching"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "What to cache"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#caching-at-the-database-query-level",
+                  "text": "Caching at the database query level"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#caching-at-the-object-level",
+                  "text": "Caching at the object level"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "When to update the cache"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#cache-aside",
+                  "text": "Cache-aside"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#write-through",
+                  "text": "Write-through"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#write-behind-write-back",
+                  "text": "Write-behind (write-back)"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#refresh-ahead",
+                  "text": "Refresh ahead"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Asynchronism and microservices"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#message-queues",
+                  "text": "Message queues"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#task-queues",
+                  "text": "Task queues"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#back-pressure",
+                  "text": "Back pressure"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#microservices",
+                  "text": "Microservices"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Communications"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Discuss tradeoffs:"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "External communication with clients - "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#representational-state-transfer-rest",
+                  "text": "HTTP APIs following REST"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Internal communications - "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#remote-procedure-call-rpc",
+                  "text": "RPC"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#service-discovery",
+                  "text": "Service discovery"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Security"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Refer to the "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#security",
+              "text": "security section"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Latency numbers"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "See "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#latency-numbers-every-programmer-should-know",
+              "text": "Latency numbers every programmer should know"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Ongoing"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Continue benchmarking and monitoring your system to address bottlenecks as they come up"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Scaling is an iterative process"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

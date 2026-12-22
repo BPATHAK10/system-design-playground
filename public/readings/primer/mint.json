@@ -1,0 +1,2404 @@
+{
+  "id": "primer/mint",
+  "kind": "question",
+  "source": "System Design Primer",
+  "author": "Donne Martin",
+  "license": "CC BY 4.0",
+  "url": "https://github.com/donnemartin/system-design-primer/blob/master/solutions/system_design/mint/README.md",
+  "fetchedAt": "2026-12-22",
+  "title": "Design Mint.com",
+  "intro": [
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "style": "em",
+          "text": "Note: This document links directly to relevant areas found in the "
+        },
+        {
+          "style": "em",
+          "href": "https://github.com/donnemartin/system-design-primer#index-of-system-design-topics",
+          "text": "system design topics"
+        },
+        {
+          "style": "em",
+          "text": " to avoid duplication. Refer to the linked content for general talking points, tradeoffs, and alternatives."
+        }
+      ]
+    }
+  ],
+  "sections": [
+    {
+      "heading": "Step 1: Outline use cases and constraints",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Gather requirements and scope the problem. Ask questions to clarify use cases and constraints. Discuss assumptions."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Without an interviewer to address clarifying questions, we'll define some use cases and constraints."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Use cases"
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "We'll scope the problem to handle only the following use cases"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "User"
+                },
+                {
+                  "text": " connects to a financial account"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Service"
+                },
+                {
+                  "text": " extracts transactions from the account"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Updates daily"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Categorizes transactions"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Allows manual category override by the user"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "No automatic re-categorization"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Analyzes monthly spending, by category"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Service"
+                },
+                {
+                  "text": " recommends a budget"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Allows users to manually set a budget"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Sends notifications when approaching or exceeding budget"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Service"
+                },
+                {
+                  "text": " has high availability"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Out of scope"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Service"
+                },
+                {
+                  "text": " performs additional logging and analytics"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Constraints and assumptions"
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "State assumptions"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Traffic is not evenly distributed"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Automatic daily update of accounts applies only to users active in the past 30 days"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Adding or removing financial accounts is relatively rare"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Budget notifications don't need to be instant"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "10 million users"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "10 budget categories per user = 100 million budget items"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Example categories:"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Housing = $1,000"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Food = $200"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Gas = $100"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Sellers are used to determine transaction category"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "50,000 sellers"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "30 million financial accounts"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "5 billion transactions per month"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "500 million read requests per month"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "10:1 write to read ratio"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Write-heavy, users make transactions daily, but few visit the site daily"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Calculate usage"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Clarify with your interviewer if you should run back-of-the-envelope usage calculations."
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Size per transaction:"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "style": "code",
+                  "text": "user_id"
+                },
+                {
+                  "text": " - 8 bytes"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "style": "code",
+                  "text": "created_at"
+                },
+                {
+                  "text": " - 5 bytes"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "style": "code",
+                  "text": "seller"
+                },
+                {
+                  "text": " - 32 bytes"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "style": "code",
+                  "text": "amount"
+                },
+                {
+                  "text": " - 5 bytes"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Total: ~50 bytes"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "250 GB of new transaction content per month"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "50 bytes per transaction * 5 billion transactions per month"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "9 TB of new transaction content in 3 years"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Assume most are new transactions instead of updates to existing ones"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "2,000 transactions per second on average"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "200 read requests per second on average"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Handy conversion guide:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "2.5 million seconds per month"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "1 request per second = 2.5 million requests per month"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "40 requests per second = 100 million requests per month"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "400 requests per second = 1 billion requests per month"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "Step 2: Create a high level design",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Outline a high level design with all important components."
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "src": "images/mint/E8klrBh.png",
+          "alt": "Imgur",
+          "caption": ""
+        }
+      ]
+    },
+    {
+      "heading": "Step 3: Design core components",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Dive into details for each core component."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Use case: User connects to a financial account"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We could store info on the 10 million users in a "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#relational-database-management-system-rdbms",
+              "text": "relational database"
+            },
+            {
+              "text": ". We should discuss the "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#sql-or-nosql",
+              "text": "use cases and tradeoffs between choosing SQL or NoSQL"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Client"
+                },
+                {
+                  "text": " sends a request to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                },
+                {
+                  "text": ", running as a "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#reverse-proxy-web-server",
+                  "text": "reverse proxy"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                },
+                {
+                  "text": " forwards the request to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Accounts API"
+                },
+                {
+                  "text": " server"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Accounts API"
+                },
+                {
+                  "text": " server updates the "
+                },
+                {
+                  "style": "strong",
+                  "text": "SQL Database"
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "style": "code",
+                  "text": "accounts"
+                },
+                {
+                  "text": " table with the newly entered account info"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Clarify with your interviewer how much code you are expected to write"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "The "
+            },
+            {
+              "style": "code",
+              "text": "accounts"
+            },
+            {
+              "text": " table could have the following structure:"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "id int NOT NULL AUTO_INCREMENT\ncreated_at datetime NOT NULL\nlast_update datetime NOT NULL\naccount_url varchar(255) NOT NULL\naccount_login varchar(32) NOT NULL\naccount_password_hash char(64) NOT NULL\nuser_id int NOT NULL\nPRIMARY KEY(id)\nFOREIGN KEY(user_id) REFERENCES users(id)"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We'll create an "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#use-good-indices",
+              "text": "index"
+            },
+            {
+              "text": " on "
+            },
+            {
+              "style": "code",
+              "text": "id"
+            },
+            {
+              "text": ", "
+            },
+            {
+              "style": "code",
+              "text": "user_id "
+            },
+            {
+              "text": ", and "
+            },
+            {
+              "style": "code",
+              "text": "created_at"
+            },
+            {
+              "text": " to speed up lookups (log-time instead of scanning the entire table) and to keep the data in memory. Reading 1 MB sequentially from memory takes about 250 microseconds, while reading from SSD takes 4x and from disk takes 80x longer."
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#latency-numbers-every-programmer-should-know",
+              "text": "1"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We'll use a public "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#representational-state-transfer-rest",
+              "style": "strong",
+              "text": "REST API"
+            },
+            {
+              "text": ":"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "$ curl -X POST --data '{ \"user_id\": \"foo\", \"account_url\": \"bar\", \\\n    \"account_login\": \"baz\", \"account_password\": \"qux\" }' \\\n    https://mint.com/api/v1/account"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "For internal communications, we could use "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#remote-procedure-call-rpc",
+              "text": "Remote Procedure Calls"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Next, the service extracts transactions from the account."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Use case: Service extracts transactions from the account"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We'll want to extract information from an account in these cases:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The user first links the account"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The user manually refreshes the account"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Automatically each day for users who have been active in the past 30 days"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Data flow:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Client"
+                },
+                {
+                  "text": " sends a request to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                },
+                {
+                  "text": " forwards the request to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Accounts API"
+                },
+                {
+                  "text": " server"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Accounts API"
+                },
+                {
+                  "text": " server places a job on a "
+                },
+                {
+                  "style": "strong",
+                  "text": "Queue"
+                },
+                {
+                  "text": " such as "
+                },
+                {
+                  "href": "https://aws.amazon.com/sqs/",
+                  "text": "Amazon SQS"
+                },
+                {
+                  "text": " or "
+                },
+                {
+                  "href": "https://www.rabbitmq.com/",
+                  "text": "RabbitMQ"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Extracting transactions could take awhile, we'd probably want to do this "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#asynchronism",
+                  "text": "asynchronously with a queue"
+                },
+                {
+                  "text": ", although this introduces additional complexity"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Transaction Extraction Service"
+                },
+                {
+                  "text": " does the following:"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Pulls from the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Queue"
+                },
+                {
+                  "text": " and extracts transactions for the given account from the financial institution, storing the results as raw log files in the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Object Store"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Uses the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Category Service"
+                },
+                {
+                  "text": " to categorize each transaction"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Uses the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Budget Service"
+                },
+                {
+                  "text": " to calculate aggregate monthly spending by category"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Budget Service"
+                },
+                {
+                  "text": " uses the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Notification Service"
+                },
+                {
+                  "text": " to let users know if they are nearing or have exceeded their budget"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Updates the "
+                },
+                {
+                  "style": "strong",
+                  "text": "SQL Database"
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "style": "code",
+                  "text": "transactions"
+                },
+                {
+                  "text": " table with categorized transactions"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Updates the "
+                },
+                {
+                  "style": "strong",
+                  "text": "SQL Database"
+                },
+                {
+                  "text": " "
+                },
+                {
+                  "style": "code",
+                  "text": "monthly_spending"
+                },
+                {
+                  "text": " table with aggregate monthly spending by category"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Notifies the user the transactions have completed through the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Notification Service"
+                },
+                {
+                  "text": ":"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Uses a "
+                },
+                {
+                  "style": "strong",
+                  "text": "Queue"
+                },
+                {
+                  "text": " (not pictured) to asynchronously send out notifications"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "The "
+            },
+            {
+              "style": "code",
+              "text": "transactions"
+            },
+            {
+              "text": " table could have the following structure:"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "id int NOT NULL AUTO_INCREMENT\ncreated_at datetime NOT NULL\nseller varchar(32) NOT NULL\namount decimal NOT NULL\nuser_id int NOT NULL\nPRIMARY KEY(id)\nFOREIGN KEY(user_id) REFERENCES users(id)"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We'll create an "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#use-good-indices",
+              "text": "index"
+            },
+            {
+              "text": " on "
+            },
+            {
+              "style": "code",
+              "text": "id"
+            },
+            {
+              "text": ", "
+            },
+            {
+              "style": "code",
+              "text": "user_id "
+            },
+            {
+              "text": ", and "
+            },
+            {
+              "style": "code",
+              "text": "created_at"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "The "
+            },
+            {
+              "style": "code",
+              "text": "monthly_spending"
+            },
+            {
+              "text": " table could have the following structure:"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "id int NOT NULL AUTO_INCREMENT\nmonth_year date NOT NULL\ncategory varchar(32)\namount decimal NOT NULL\nuser_id int NOT NULL\nPRIMARY KEY(id)\nFOREIGN KEY(user_id) REFERENCES users(id)"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We'll create an "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#use-good-indices",
+              "text": "index"
+            },
+            {
+              "text": " on "
+            },
+            {
+              "style": "code",
+              "text": "id"
+            },
+            {
+              "text": " and "
+            },
+            {
+              "style": "code",
+              "text": "user_id "
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Category service"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "For the "
+            },
+            {
+              "style": "strong",
+              "text": "Category Service"
+            },
+            {
+              "text": ", we can seed a seller-to-category dictionary with the most popular sellers. If we estimate 50,000 sellers and estimate each entry to take less than 255 bytes, the dictionary would only take about 12 MB of memory."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Clarify with your interviewer how much code you are expected to write"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "class DefaultCategories(Enum):\n\n    HOUSING = 0\n    FOOD = 1\n    GAS = 2\n    SHOPPING = 3\n    ...\n\nseller_category_map = {}\nseller_category_map['Exxon'] = DefaultCategories.GAS\nseller_category_map['Target'] = DefaultCategories.SHOPPING\n..."
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "For sellers not initially seeded in the map, we could use a crowdsourcing effort by evaluating the manual category overrides our users provide. We could use a heap to quickly lookup the top manual override per seller in O(1) time."
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "class Categorizer(object):\n\n    def __init__(self, seller_category_map, seller_category_crowd_overrides_map):\n        self.seller_category_map = seller_category_map\n        self.seller_category_crowd_overrides_map = \\\n            seller_category_crowd_overrides_map\n\n    def categorize(self, transaction):\n        if transaction.seller in self.seller_category_map:\n            return self.seller_category_map[transaction.seller]\n        elif transaction.seller in self.seller_category_crowd_overrides_map:\n            self.seller_category_map[transaction.seller] = \\\n                self.seller_category_crowd_overrides_map[transaction.seller].peek_min()\n            return self.seller_category_map[transaction.seller]\n        return None"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Transaction implementation:"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "class Transaction(object):\n\n    def __init__(self, created_at, seller, amount):\n        self.created_at = created_at\n        self.seller = seller\n        self.amount = amount"
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Use case: Service recommends a budget"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "To start, we could use a generic budget template that allocates category amounts based on income tiers. Using this approach, we would not have to store the 100 million budget items identified in the constraints, only those that the user overrides. If a user overrides a budget category, which we could store the override in the "
+            },
+            {
+              "style": "code",
+              "text": "TABLE budget_overrides"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "class Budget(object):\n\n    def __init__(self, income):\n        self.income = income\n        self.categories_to_budget_map = self.create_budget_template()\n\n    def create_budget_template(self):\n        return {\n            DefaultCategories.HOUSING: self.income * .4,\n            DefaultCategories.FOOD: self.income * .2,\n            DefaultCategories.GAS: self.income * .1,\n            DefaultCategories.SHOPPING: self.income * .2,\n            ...\n        }\n\n    def override_category_budget(self, category, amount):\n        self.categories_to_budget_map[category] = amount"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "For the "
+            },
+            {
+              "style": "strong",
+              "text": "Budget Service"
+            },
+            {
+              "text": ", we can potentially run SQL queries on the "
+            },
+            {
+              "style": "code",
+              "text": "transactions"
+            },
+            {
+              "text": " table to generate the "
+            },
+            {
+              "style": "code",
+              "text": "monthly_spending"
+            },
+            {
+              "text": " aggregate table. The "
+            },
+            {
+              "style": "code",
+              "text": "monthly_spending"
+            },
+            {
+              "text": " table would likely have much fewer rows than the total 5 billion transactions, since users typically have many transactions per month."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "As an alternative, we can run "
+            },
+            {
+              "style": "strong",
+              "text": "MapReduce"
+            },
+            {
+              "text": " jobs on the raw transaction files to:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Categorize each transaction"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Generate aggregate monthly spending by category"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Running analyses on the transaction files could significantly reduce the load on the database."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We could call the "
+            },
+            {
+              "style": "strong",
+              "text": "Budget Service"
+            },
+            {
+              "text": " to re-run the analysis if the user updates a category."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Clarify with your interviewer how much code you are expected to write"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Sample log file format, tab delimited:"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "user_id   timestamp   seller  amount"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "MapReduce"
+            },
+            {
+              "text": " implementation:"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "class SpendingByCategory(MRJob):\n\n    def __init__(self, categorizer):\n        self.categorizer = categorizer\n        self.current_year_month = calc_current_year_month()\n        ...\n\n    def calc_current_year_month(self):\n        \"\"\"Return the current year and month.\"\"\"\n        ...\n\n    def extract_year_month(self, timestamp):\n        \"\"\"Return the year and month portions of the timestamp.\"\"\"\n        ...\n\n    def handle_budget_notifications(self, key, total):\n        \"\"\"Call notification API if nearing or exceeded budget.\"\"\"\n        ...\n\n    def mapper(self, _, line):\n        \"\"\"Parse each log line, extract and transform relevant lines.\n\n        Argument line will be of the form:\n\n        user_id   timestamp   seller  amount\n\n        Using the categorizer to convert seller to category,\n        emit key value pairs of the form:\n\n        (user_id, 2016-01, shopping), 25\n        (user_id, 2016-01, shopping), 100\n        (user_id, 2016-01, gas), 50\n        \"\"\"\n        user_id, timestamp, seller, amount = line.split('\\t')\n        category = self.categorizer.categorize(seller)\n        period = self.extract_year_month(timestamp)\n        if period == self.current_year_month:\n            yield (user_id, period, category), amount\n\n    def reducer(self, key, value):\n        \"\"\"Sum values for each key.\n\n        (user_id, 2016-01, shopping), 125\n        (user_id, 2016-01, gas), 50\n        \"\"\"\n        total = sum(values)\n        yield key, sum(values)"
+        }
+      ]
+    },
+    {
+      "heading": "Step 4: Scale the design",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Identify and address bottlenecks, given the constraints."
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "src": "images/mint/V5q57vU.png",
+          "alt": "Imgur",
+          "caption": ""
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Important: Do not simply jump right into the final design from the initial design!"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "State you would 1) "
+            },
+            {
+              "style": "strong",
+              "text": "Benchmark/Load Test"
+            },
+            {
+              "text": ", 2) "
+            },
+            {
+              "style": "strong",
+              "text": "Profile"
+            },
+            {
+              "text": " for bottlenecks 3) address bottlenecks while evaluating alternatives and trade-offs, and 4) repeat. See "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer/blob/master/solutions/system_design/scaling_aws/README.md",
+              "text": "Design a system that scales to millions of users on AWS"
+            },
+            {
+              "text": " as a sample on how to iteratively scale the initial design."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "It's important to discuss what bottlenecks you might encounter with the initial design and how you might address each of them. For example, what issues are addressed by adding a "
+            },
+            {
+              "style": "strong",
+              "text": "Load Balancer"
+            },
+            {
+              "text": " with multiple "
+            },
+            {
+              "style": "strong",
+              "text": "Web Servers"
+            },
+            {
+              "text": "? "
+            },
+            {
+              "style": "strong",
+              "text": "CDN"
+            },
+            {
+              "text": "? "
+            },
+            {
+              "style": "strong",
+              "text": "Master-Slave Replicas"
+            },
+            {
+              "text": "? What are the alternatives and "
+            },
+            {
+              "style": "strong",
+              "text": "Trade-Offs"
+            },
+            {
+              "text": " for each?"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We'll introduce some components to complete the design and to address scalability issues. Internal load balancers are not shown to reduce clutter."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "em",
+              "text": "To avoid repeating discussions"
+            },
+            {
+              "text": ", refer to the following "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#index-of-system-design-topics",
+              "text": "system design topics"
+            },
+            {
+              "text": " for main talking points, tradeoffs, and alternatives:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#domain-name-system",
+                  "text": "DNS"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#content-delivery-network",
+                  "text": "CDN"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#load-balancer",
+                  "text": "Load balancer"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#horizontal-scaling",
+                  "text": "Horizontal scaling"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#reverse-proxy-web-server",
+                  "text": "Web server (reverse proxy)"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#application-layer",
+                  "text": "API server (application layer)"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#cache",
+                  "text": "Cache"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#relational-database-management-system-rdbms",
+                  "text": "Relational database management system (RDBMS)"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#fail-over",
+                  "text": "SQL write master-slave failover"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#master-slave-replication",
+                  "text": "Master-slave replication"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#asynchronism",
+                  "text": "Asynchronism"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#consistency-patterns",
+                  "text": "Consistency patterns"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#availability-patterns",
+                  "text": "Availability patterns"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We'll add an additional use case: "
+            },
+            {
+              "style": "strong",
+              "text": "User"
+            },
+            {
+              "text": " accesses summaries and transactions."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "User sessions, aggregate stats by category, and recent transactions could be placed in a "
+            },
+            {
+              "style": "strong",
+              "text": "Memory Cache"
+            },
+            {
+              "text": " such as Redis or Memcached."
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Client"
+                },
+                {
+                  "text": " sends a read request to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                },
+                {
+                  "text": " forwards the request to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Read API"
+                },
+                {
+                  "text": " server"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Static content can be served from the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Object Store"
+                },
+                {
+                  "text": " such as S3, which is cached on the "
+                },
+                {
+                  "style": "strong",
+                  "text": "CDN"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Read API"
+                },
+                {
+                  "text": " server does the following:"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Checks the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Memory Cache"
+                },
+                {
+                  "text": " for the content"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "If the url is in the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Memory Cache"
+                },
+                {
+                  "text": ", returns the cached contents"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Else"
+                }
+              ]
+            },
+            {
+              "depth": 3,
+              "content": [
+                {
+                  "text": "If the url is in the "
+                },
+                {
+                  "style": "strong",
+                  "text": "SQL Database"
+                },
+                {
+                  "text": ", fetches the contents"
+                }
+              ]
+            },
+            {
+              "depth": 4,
+              "content": [
+                {
+                  "text": "Updates the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Memory Cache"
+                },
+                {
+                  "text": " with the contents"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Refer to "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#when-to-update-the-cache",
+              "text": "When to update the cache"
+            },
+            {
+              "text": " for tradeoffs and alternatives. The approach above describes "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#cache-aside",
+              "text": "cache-aside"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Instead of keeping the "
+            },
+            {
+              "style": "code",
+              "text": "monthly_spending"
+            },
+            {
+              "text": " aggregate table in the "
+            },
+            {
+              "style": "strong",
+              "text": "SQL Database"
+            },
+            {
+              "text": ", we could create a separate "
+            },
+            {
+              "style": "strong",
+              "text": "Analytics Database"
+            },
+            {
+              "text": " using a data warehousing solution such as Amazon Redshift or Google BigQuery."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We might only want to store a month of "
+            },
+            {
+              "style": "code",
+              "text": "transactions"
+            },
+            {
+              "text": " data in the database, while storing the rest in a data warehouse or in an "
+            },
+            {
+              "style": "strong",
+              "text": "Object Store"
+            },
+            {
+              "text": ". An "
+            },
+            {
+              "style": "strong",
+              "text": "Object Store"
+            },
+            {
+              "text": " such as Amazon S3 can comfortably handle the constraint of 250 GB of new content per month."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "To address the 200 "
+            },
+            {
+              "style": "em",
+              "text": "average"
+            },
+            {
+              "text": " read requests per second (higher at peak), traffic for popular content should be handled by the "
+            },
+            {
+              "style": "strong",
+              "text": "Memory Cache"
+            },
+            {
+              "text": " instead of the database. The "
+            },
+            {
+              "style": "strong",
+              "text": "Memory Cache"
+            },
+            {
+              "text": " is also useful for handling the unevenly distributed traffic and traffic spikes. The "
+            },
+            {
+              "style": "strong",
+              "text": "SQL Read Replicas"
+            },
+            {
+              "text": " should be able to handle the cache misses, as long as the replicas are not bogged down with replicating writes."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "2,000 "
+            },
+            {
+              "style": "em",
+              "text": "average"
+            },
+            {
+              "text": " transaction writes per second (higher at peak) might be tough for a single "
+            },
+            {
+              "style": "strong",
+              "text": "SQL Write Master-Slave"
+            },
+            {
+              "text": ". We might need to employ additional SQL scaling patterns:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#federation",
+                  "text": "Federation"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#sharding",
+                  "text": "Sharding"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#denormalization",
+                  "text": "Denormalization"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#sql-tuning",
+                  "text": "SQL Tuning"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We should also consider moving some data to a "
+            },
+            {
+              "style": "strong",
+              "text": "NoSQL Database"
+            },
+            {
+              "text": "."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "Additional talking points",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Additional topics to dive into, depending on the problem scope and time remaining."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "NoSQL"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#key-value-store",
+                  "text": "Key-value store"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#document-store",
+                  "text": "Document store"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#wide-column-store",
+                  "text": "Wide column store"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#graph-database",
+                  "text": "Graph database"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#sql-or-nosql",
+                  "text": "SQL vs NoSQL"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Caching"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Where to cache"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#client-caching",
+                  "text": "Client caching"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#cdn-caching",
+                  "text": "CDN caching"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#web-server-caching",
+                  "text": "Web server caching"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#database-caching",
+                  "text": "Database caching"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#application-caching",
+                  "text": "Application caching"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "What to cache"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#caching-at-the-database-query-level",
+                  "text": "Caching at the database query level"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#caching-at-the-object-level",
+                  "text": "Caching at the object level"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "When to update the cache"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#cache-aside",
+                  "text": "Cache-aside"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#write-through",
+                  "text": "Write-through"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#write-behind-write-back",
+                  "text": "Write-behind (write-back)"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#refresh-ahead",
+                  "text": "Refresh ahead"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Asynchronism and microservices"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#message-queues",
+                  "text": "Message queues"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#task-queues",
+                  "text": "Task queues"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#back-pressure",
+                  "text": "Back pressure"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#microservices",
+                  "text": "Microservices"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Communications"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Discuss tradeoffs:"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "External communication with clients - "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#representational-state-transfer-rest",
+                  "text": "HTTP APIs following REST"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Internal communications - "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#remote-procedure-call-rpc",
+                  "text": "RPC"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#service-discovery",
+                  "text": "Service discovery"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Security"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Refer to the "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#security",
+              "text": "security section"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Latency numbers"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "See "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#latency-numbers-every-programmer-should-know",
+              "text": "Latency numbers every programmer should know"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Ongoing"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Continue benchmarking and monitoring your system to address bottlenecks as they come up"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Scaling is an iterative process"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

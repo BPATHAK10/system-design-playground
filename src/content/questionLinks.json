@@ -1,0 +1,279 @@
+{
+  "sources": [
+    {
+      "name": "System Design School",
+      "url": "https://systemdesignschool.io/problems",
+      "why": "Read on their site: their terms don't allow copying their material.",
+      "cards": [
+        {
+          "id": "sds/ad-click-aggregator",
+          "title": "Ad click aggregator",
+          "url": "https://systemdesignschool.io/problems/ad-click-aggregator",
+          "answerUrl": "https://systemdesignschool.io/problems/ad-click-aggregator/solution"
+        },
+        {
+          "id": "sds/chatapp",
+          "title": "Chat app",
+          "url": "https://systemdesignschool.io/problems/chatapp",
+          "answerUrl": "https://systemdesignschool.io/problems/chatapp/solution"
+        },
+        {
+          "id": "sds/chatgpt",
+          "title": "ChatGPT",
+          "url": "https://systemdesignschool.io/problems/chatgpt",
+          "answerUrl": "https://systemdesignschool.io/problems/chatgpt/solution"
+        },
+        {
+          "id": "sds/claude-code-cli",
+          "title": "Claude Code CLI",
+          "url": "https://systemdesignschool.io/problems/claude-code-cli",
+          "answerUrl": "https://systemdesignschool.io/problems/claude-code-cli/solution"
+        },
+        {
+          "id": "sds/deep-research",
+          "title": "Deep research",
+          "url": "https://systemdesignschool.io/problems/deep-research",
+          "answerUrl": "https://systemdesignschool.io/problems/deep-research/solution"
+        },
+        {
+          "id": "sds/distributed-cache",
+          "title": "Distributed cache",
+          "url": "https://systemdesignschool.io/problems/distributed-cache",
+          "answerUrl": "https://systemdesignschool.io/problems/distributed-cache/solution"
+        },
+        {
+          "id": "sds/distributed-kv-store",
+          "title": "Distributed key-value store",
+          "url": "https://systemdesignschool.io/problems/distributed-kv-store",
+          "answerUrl": "https://systemdesignschool.io/problems/distributed-kv-store/solution"
+        },
+        {
+          "id": "sds/dropbox",
+          "title": "Dropbox",
+          "url": "https://systemdesignschool.io/problems/dropbox",
+          "answerUrl": "https://systemdesignschool.io/problems/dropbox/solution"
+        },
+        {
+          "id": "sds/effort-levels",
+          "title": "Effort levels",
+          "url": "https://systemdesignschool.io/problems/effort-levels",
+          "answerUrl": "https://systemdesignschool.io/problems/effort-levels/solution"
+        },
+        {
+          "id": "sds/google-calendar",
+          "title": "Google Calendar",
+          "url": "https://systemdesignschool.io/problems/google-calendar",
+          "answerUrl": "https://systemdesignschool.io/problems/google-calendar/solution"
+        },
+        {
+          "id": "sds/google-docs",
+          "title": "Google Docs",
+          "url": "https://systemdesignschool.io/problems/google-docs",
+          "answerUrl": "https://systemdesignschool.io/problems/google-docs/solution"
+        },
+        {
+          "id": "sds/google-map",
+          "title": "Google Maps",
+          "url": "https://systemdesignschool.io/problems/google-map",
+          "answerUrl": "https://systemdesignschool.io/problems/google-map/solution"
+        },
+        {
+          "id": "sds/image-generation",
+          "title": "Image generation",
+          "url": "https://systemdesignschool.io/problems/image-generation",
+          "answerUrl": "https://systemdesignschool.io/problems/image-generation/solution"
+        },
+        {
+          "id": "sds/instagram",
+          "title": "Instagram",
+          "url": "https://systemdesignschool.io/problems/instagram",
+          "answerUrl": "https://systemdesignschool.io/problems/instagram/solution"
+        },
+        {
+          "id": "sds/job-scheduler",
+          "title": "Job scheduler",
+          "url": "https://systemdesignschool.io/problems/job-scheduler",
+          "answerUrl": "https://systemdesignschool.io/problems/job-scheduler/solution"
+        },
+        {
+          "id": "sds/leetcode",
+          "title": "LeetCode",
+          "url": "https://systemdesignschool.io/problems/leetcode",
+          "answerUrl": "https://systemdesignschool.io/problems/leetcode/solution"
+        },
+        {
+          "id": "sds/live-comments",
+          "title": "Live comments",
+          "url": "https://systemdesignschool.io/problems/live-comments",
+          "answerUrl": "https://systemdesignschool.io/problems/live-comments/solution"
+        },
+        {
+          "id": "sds/local-delivery",
+          "title": "Local delivery",
+          "url": "https://systemdesignschool.io/problems/local-delivery",
+          "answerUrl": "https://systemdesignschool.io/problems/local-delivery/solution"
+        },
+        {
+          "id": "sds/message-queue",
+          "title": "Message queue",
+          "url": "https://systemdesignschool.io/problems/message-queue",
+          "answerUrl": "https://systemdesignschool.io/problems/message-queue/solution"
+        },
+        {
+          "id": "sds/metrics-monitoring",
+          "title": "Metrics monitoring",
+          "url": "https://systemdesignschool.io/problems/metrics-monitoring",
+          "answerUrl": "https://systemdesignschool.io/problems/metrics-monitoring/solution"
+        },
+        {
+          "id": "sds/netflix",
+          "title": "Netflix",
+          "url": "https://systemdesignschool.io/problems/netflix",
+          "answerUrl": "https://systemdesignschool.io/problems/netflix/solution"
+        },
+        {
+          "id": "sds/news-aggregator",
+          "title": "News aggregator",
+          "url": "https://systemdesignschool.io/problems/news-aggregator",
+          "answerUrl": "https://systemdesignschool.io/problems/news-aggregator/solution"
+        },
+        {
+          "id": "sds/news-feed",
+          "title": "News feed",
+          "url": "https://systemdesignschool.io/problems/news-feed",
+          "answerUrl": "https://systemdesignschool.io/problems/news-feed/solution"
+        },
+        {
+          "id": "sds/online-auction",
+          "title": "Online auction",
+          "url": "https://systemdesignschool.io/problems/online-auction",
+          "answerUrl": "https://systemdesignschool.io/problems/online-auction/solution"
+        },
+        {
+          "id": "sds/pastebin",
+          "title": "Pastebin",
+          "url": "https://systemdesignschool.io/problems/pastebin",
+          "answerUrl": "https://systemdesignschool.io/problems/pastebin/solution"
+        },
+        {
+          "id": "sds/payment-system",
+          "title": "Payment system",
+          "url": "https://systemdesignschool.io/problems/payment-system",
+          "answerUrl": "https://systemdesignschool.io/problems/payment-system/solution"
+        },
+        {
+          "id": "sds/post-search",
+          "title": "Post search",
+          "url": "https://systemdesignschool.io/problems/post-search",
+          "answerUrl": "https://systemdesignschool.io/problems/post-search/solution"
+        },
+        {
+          "id": "sds/rag",
+          "title": "RAG (retrieval-augmented generation)",
+          "url": "https://systemdesignschool.io/problems/rag",
+          "answerUrl": "https://systemdesignschool.io/problems/rag/solution"
+        },
+        {
+          "id": "sds/rate-limiter",
+          "title": "Rate limiter",
+          "url": "https://systemdesignschool.io/problems/rate-limiter",
+          "answerUrl": "https://systemdesignschool.io/problems/rate-limiter/solution"
+        },
+        {
+          "id": "sds/robinhood",
+          "title": "Robinhood",
+          "url": "https://systemdesignschool.io/problems/robinhood",
+          "answerUrl": "https://systemdesignschool.io/problems/robinhood/solution"
+        },
+        {
+          "id": "sds/ticketmaster",
+          "title": "Ticketmaster",
+          "url": "https://systemdesignschool.io/problems/ticketmaster",
+          "answerUrl": "https://systemdesignschool.io/problems/ticketmaster/solution"
+        },
+        {
+          "id": "sds/tinder",
+          "title": "Tinder",
+          "url": "https://systemdesignschool.io/problems/tinder",
+          "answerUrl": "https://systemdesignschool.io/problems/tinder/solution"
+        },
+        {
+          "id": "sds/topk",
+          "title": "Top K",
+          "url": "https://systemdesignschool.io/problems/topk",
+          "answerUrl": "https://systemdesignschool.io/problems/topk/solution"
+        },
+        {
+          "id": "sds/twitter",
+          "title": "Twitter",
+          "url": "https://systemdesignschool.io/problems/twitter",
+          "answerUrl": "https://systemdesignschool.io/problems/twitter/solution"
+        },
+        {
+          "id": "sds/typeahead",
+          "title": "Typeahead",
+          "url": "https://systemdesignschool.io/problems/typeahead",
+          "answerUrl": "https://systemdesignschool.io/problems/typeahead/solution"
+        },
+        {
+          "id": "sds/uber",
+          "title": "Uber",
+          "url": "https://systemdesignschool.io/problems/uber",
+          "answerUrl": "https://systemdesignschool.io/problems/uber/solution"
+        },
+        {
+          "id": "sds/url-shortener",
+          "title": "URL shortener",
+          "url": "https://systemdesignschool.io/problems/url-shortener",
+          "answerUrl": "https://systemdesignschool.io/problems/url-shortener/solution"
+        },
+        {
+          "id": "sds/web-crawler",
+          "title": "Web crawler",
+          "url": "https://systemdesignschool.io/problems/web-crawler",
+          "answerUrl": "https://systemdesignschool.io/problems/web-crawler/solution"
+        },
+        {
+          "id": "sds/webhook",
+          "title": "Webhook",
+          "url": "https://systemdesignschool.io/problems/webhook",
+          "answerUrl": "https://systemdesignschool.io/problems/webhook/solution"
+        },
+        {
+          "id": "sds/yelp",
+          "title": "Yelp",
+          "url": "https://systemdesignschool.io/problems/yelp",
+          "answerUrl": "https://systemdesignschool.io/problems/yelp/solution"
+        },
+        {
+          "id": "sds/youtube",
+          "title": "YouTube",
+          "url": "https://systemdesignschool.io/problems/youtube",
+          "answerUrl": "https://systemdesignschool.io/problems/youtube/solution"
+        }
+      ]
+    },
+    {
+      "name": "NeetCode",
+      "url": "https://neetcode.io/practice/practice/systemDesign",
+      "why": "Read on their site: their terms don't allow displaying or adapting their material.",
+      "cards": [
+        {
+          "id": "neetcode/practice",
+          "title": "System design practice list",
+          "url": "https://neetcode.io/practice/practice/systemDesign"
+        },
+        {
+          "id": "neetcode/beginners",
+          "title": "System Design for Beginners (course)",
+          "url": "https://neetcode.io/courses/system-design-for-beginners/0"
+        },
+        {
+          "id": "neetcode/interview",
+          "title": "System Design Interview (course)",
+          "url": "https://neetcode.io/courses/system-design-interview/0"
+        }
+      ]
+    }
+  ]
+}

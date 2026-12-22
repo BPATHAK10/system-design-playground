@@ -150,6 +150,12 @@ function findImg(nodes: HtmlNode[]): HtmlElement | undefined {
   return undefined;
 }
 
+function imagesIn(nodes: HtmlNode[]): HtmlElement[] {
+  return nodes
+    .filter(isElement)
+    .flatMap((node) => (node.tag === 'img' ? [node] : imagesIn(node.children)));
+}
+
 function findCaption(element: HtmlElement): string {
   if (element.tag === 'figcaption') return textOf(element);
   return element.children.filter(isElement).map(findCaption).join('');
@@ -171,6 +177,10 @@ export function toBlocks(nodes: HtmlNode[], resolve: ImageResolver): Block[] {
     } else if (node.tag === 'p') {
       const content = tidyInlines(inlinesOf(node.children));
       if (content.length > 0) blocks.push({ type: 'paragraph', content });
+      // Markdown puts images inside paragraphs (and links around them).
+      for (const img of imagesIn(node.children)) {
+        blocks.push(...imageBlock(img, resolve));
+      }
     } else if (node.tag === 'ul' || node.tag === 'ol') {
       const items = listItems(node, 0);
       if (items.length > 0) {
@@ -207,4 +217,77 @@ export function toSections(blocks: Block[]): {
     }
   }
   return { intro, sections };
+}
+
+/** Rewrites every link: relative ones made absolute, say. */
+export function mapLinks(
+  blocks: Block[],
+  resolve: (href: string) => string,
+): Block[] {
+  const runs = (content: Inline[]) =>
+    content.map((run) =>
+      run.href ? { ...run, href: resolve(run.href) } : run,
+    );
+  return blocks.map((block) => {
+    if (block.type === 'paragraph') {
+      return { ...block, content: runs(block.content) };
+    }
+    if (block.type === 'list') {
+      return {
+        ...block,
+        items: block.items.map((item) => ({
+          ...item,
+          content: runs(item.content),
+        })),
+      };
+    }
+    return block;
+  });
+}
+
+/** One reading, from any source, in the form the app shows. */
+export interface Reading {
+  id: string;
+  title: string;
+  /**
+   * A question hides its answer and reveals it a section at a time; a
+   * reading shows everything.
+   */
+  kind: 'question' | 'reading';
+  source: string;
+  author: string;
+  license: string;
+  /** Where the original is. */
+  url: string;
+  fetchedAt: string;
+  /** For personal copies: a reminder never to publish them. */
+  notice?: string;
+  intro: Block[];
+  sections: Section[];
+  /** A heading to list it under, within its source. */
+  group?: string;
+}
+
+export interface LibraryItem {
+  id: string;
+  title: string;
+  kind: Reading['kind'];
+  /** Relative to the index file. */
+  file: string;
+  /** A heading to list it under, within its source. */
+  group?: string;
+}
+
+export interface LibrarySource {
+  name: string;
+  author: string;
+  license: string;
+  url: string;
+  /** A copy for personal study: never to be published. */
+  personal: boolean;
+  items: LibraryItem[];
+}
+
+export interface LibraryIndex {
+  sources: LibrarySource[];
 }

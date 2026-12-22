@@ -1,0 +1,1944 @@
+{
+  "id": "primer/web-crawler",
+  "kind": "question",
+  "source": "System Design Primer",
+  "author": "Donne Martin",
+  "license": "CC BY 4.0",
+  "url": "https://github.com/donnemartin/system-design-primer/blob/master/solutions/system_design/web_crawler/README.md",
+  "fetchedAt": "2026-12-22",
+  "title": "Design a web crawler",
+  "intro": [
+    {
+      "type": "paragraph",
+      "content": [
+        {
+          "style": "em",
+          "text": "Note: This document links directly to relevant areas found in the "
+        },
+        {
+          "style": "em",
+          "href": "https://github.com/donnemartin/system-design-primer#index-of-system-design-topics",
+          "text": "system design topics"
+        },
+        {
+          "style": "em",
+          "text": " to avoid duplication. Refer to the linked content for general talking points, tradeoffs, and alternatives."
+        }
+      ]
+    }
+  ],
+  "sections": [
+    {
+      "heading": "Step 1: Outline use cases and constraints",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Gather requirements and scope the problem. Ask questions to clarify use cases and constraints. Discuss assumptions."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Without an interviewer to address clarifying questions, we'll define some use cases and constraints."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Use cases"
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "We'll scope the problem to handle only the following use cases"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Service"
+                },
+                {
+                  "text": " crawls a list of urls:"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Generates reverse index of words to pages containing the search terms"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Generates titles and snippets for pages"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Title and snippets are static, they do not change based on search query"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "User"
+                },
+                {
+                  "text": " inputs a search term and sees a list of relevant pages with titles and snippets the crawler generated"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Only sketch high level components and interactions for this use case, no need to go into depth"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "style": "strong",
+                  "text": "Service"
+                },
+                {
+                  "text": " has high availability"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Out of scope"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Search analytics"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Personalized search results"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Page rank"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Constraints and assumptions"
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "State assumptions"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Traffic is not evenly distributed"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Some searches are very popular, while others are only executed once"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Support only anonymous users"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Generating search results should be fast"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The web crawler should not get stuck in an infinite loop"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "We get stuck in an infinite loop if the graph contains a cycle"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "1 billion links to crawl"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Pages need to be crawled regularly to ensure freshness"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Average refresh rate of about once per week, more frequent for popular sites"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "4 billion links crawled each month"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Average stored size per web page: 500 KB"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "For simplicity, count changes the same as new pages"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "100 billion searches per month"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Exercise the use of more traditional systems - don't use existing systems such as "
+            },
+            {
+              "href": "http://lucene.apache.org/solr/",
+              "text": "solr"
+            },
+            {
+              "text": " or "
+            },
+            {
+              "href": "http://nutch.apache.org/",
+              "text": "nutch"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "Calculate usage"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Clarify with your interviewer if you should run back-of-the-envelope usage calculations."
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "2 PB of stored page content per month"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "500 KB per page * 4 billion links crawled per month"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "72 PB of stored page content in 3 years"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "1,600 write requests per second"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "40,000 search requests per second"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Handy conversion guide:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "2.5 million seconds per month"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "1 request per second = 2.5 million requests per month"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "40 requests per second = 100 million requests per month"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "400 requests per second = 1 billion requests per month"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "Step 2: Create a high level design",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Outline a high level design with all important components."
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "src": "images/web-crawler/xjdAAUv.png",
+          "alt": "Imgur",
+          "caption": ""
+        }
+      ]
+    },
+    {
+      "heading": "Step 3: Design core components",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Dive into details for each core component."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Use case: Service crawls a list of urls"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We'll assume we have an initial list of "
+            },
+            {
+              "style": "code",
+              "text": "links_to_crawl"
+            },
+            {
+              "text": " ranked initially based on overall site popularity. If this is not a reasonable assumption, we can seed the crawler with popular sites that link to outside content such as "
+            },
+            {
+              "href": "https://www.yahoo.com/",
+              "text": "Yahoo"
+            },
+            {
+              "text": ", "
+            },
+            {
+              "href": "http://www.dmoz.org/",
+              "text": "DMOZ"
+            },
+            {
+              "text": ", etc."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We'll use a table "
+            },
+            {
+              "style": "code",
+              "text": "crawled_links"
+            },
+            {
+              "text": " to store processed links and their page signatures."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We could store "
+            },
+            {
+              "style": "code",
+              "text": "links_to_crawl"
+            },
+            {
+              "text": " and "
+            },
+            {
+              "style": "code",
+              "text": "crawled_links"
+            },
+            {
+              "text": " in a key-value "
+            },
+            {
+              "style": "strong",
+              "text": "NoSQL Database"
+            },
+            {
+              "text": ". For the ranked links in "
+            },
+            {
+              "style": "code",
+              "text": "links_to_crawl"
+            },
+            {
+              "text": ", we could use "
+            },
+            {
+              "href": "https://redis.io/",
+              "text": "Redis"
+            },
+            {
+              "text": " with sorted sets to maintain a ranking of page links. We should discuss the "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#sql-or-nosql",
+              "text": "use cases and tradeoffs between choosing SQL or NoSQL"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Crawler Service"
+                },
+                {
+                  "text": " processes each page link by doing the following in a loop:"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Takes the top ranked page link to crawl"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Checks "
+                },
+                {
+                  "style": "code",
+                  "text": "crawled_links"
+                },
+                {
+                  "text": " in the "
+                },
+                {
+                  "style": "strong",
+                  "text": "NoSQL Database"
+                },
+                {
+                  "text": " for an entry with a similar page signature"
+                }
+              ]
+            },
+            {
+              "depth": 3,
+              "content": [
+                {
+                  "text": "If we have a similar page, reduces the priority of the page link"
+                }
+              ]
+            },
+            {
+              "depth": 4,
+              "content": [
+                {
+                  "text": "This prevents us from getting into a cycle"
+                }
+              ]
+            },
+            {
+              "depth": 4,
+              "content": [
+                {
+                  "text": "Continue"
+                }
+              ]
+            },
+            {
+              "depth": 3,
+              "content": [
+                {
+                  "text": "Else, crawls the link"
+                }
+              ]
+            },
+            {
+              "depth": 4,
+              "content": [
+                {
+                  "text": "Adds a job to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Reverse Index Service"
+                },
+                {
+                  "text": " queue to generate a "
+                },
+                {
+                  "href": "https://en.wikipedia.org/wiki/Search_engine_indexing",
+                  "text": "reverse index"
+                }
+              ]
+            },
+            {
+              "depth": 4,
+              "content": [
+                {
+                  "text": "Adds a job to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Document Service"
+                },
+                {
+                  "text": " queue to generate a static title and snippet"
+                }
+              ]
+            },
+            {
+              "depth": 4,
+              "content": [
+                {
+                  "text": "Generates the page signature"
+                }
+              ]
+            },
+            {
+              "depth": 4,
+              "content": [
+                {
+                  "text": "Removes the link from "
+                },
+                {
+                  "style": "code",
+                  "text": "links_to_crawl"
+                },
+                {
+                  "text": " in the "
+                },
+                {
+                  "style": "strong",
+                  "text": "NoSQL Database"
+                }
+              ]
+            },
+            {
+              "depth": 4,
+              "content": [
+                {
+                  "text": "Inserts the page link and signature to "
+                },
+                {
+                  "style": "code",
+                  "text": "crawled_links"
+                },
+                {
+                  "text": " in the "
+                },
+                {
+                  "style": "strong",
+                  "text": "NoSQL Database"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Clarify with your interviewer how much code you are expected to write"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "code",
+              "text": "PagesDataStore"
+            },
+            {
+              "text": " is an abstraction within the "
+            },
+            {
+              "style": "strong",
+              "text": "Crawler Service"
+            },
+            {
+              "text": " that uses the "
+            },
+            {
+              "style": "strong",
+              "text": "NoSQL Database"
+            },
+            {
+              "text": ":"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "class PagesDataStore(object):\n\n    def __init__(self, db);\n        self.db = db\n        ...\n\n    def add_link_to_crawl(self, url):\n        \"\"\"Add the given link to `links_to_crawl`.\"\"\"\n        ...\n\n    def remove_link_to_crawl(self, url):\n        \"\"\"Remove the given link from `links_to_crawl`.\"\"\"\n        ...\n\n    def reduce_priority_link_to_crawl(self, url)\n        \"\"\"Reduce the priority of a link in `links_to_crawl` to avoid cycles.\"\"\"\n        ...\n\n    def extract_max_priority_page(self):\n        \"\"\"Return the highest priority link in `links_to_crawl`.\"\"\"\n        ...\n\n    def insert_crawled_link(self, url, signature):\n        \"\"\"Add the given link to `crawled_links`.\"\"\"\n        ...\n\n    def crawled_similar(self, signature):\n        \"\"\"Determine if we've already crawled a page matching the given signature\"\"\"\n        ..."
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "code",
+              "text": "Page"
+            },
+            {
+              "text": " is an abstraction within the "
+            },
+            {
+              "style": "strong",
+              "text": "Crawler Service"
+            },
+            {
+              "text": " that encapsulates a page, its contents, child urls, and signature:"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "class Page(object):\n\n    def __init__(self, url, contents, child_urls, signature):\n        self.url = url\n        self.contents = contents\n        self.child_urls = child_urls\n        self.signature = signature"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "code",
+              "text": "Crawler"
+            },
+            {
+              "text": " is the main class within "
+            },
+            {
+              "style": "strong",
+              "text": "Crawler Service"
+            },
+            {
+              "text": ", composed of "
+            },
+            {
+              "style": "code",
+              "text": "Page"
+            },
+            {
+              "text": " and "
+            },
+            {
+              "style": "code",
+              "text": "PagesDataStore"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "class Crawler(object):\n\n    def __init__(self, data_store, reverse_index_queue, doc_index_queue):\n        self.data_store = data_store\n        self.reverse_index_queue = reverse_index_queue\n        self.doc_index_queue = doc_index_queue\n\n    def create_signature(self, page):\n        \"\"\"Create signature based on url and contents.\"\"\"\n        ...\n\n    def crawl_page(self, page):\n        for url in page.child_urls:\n            self.data_store.add_link_to_crawl(url)\n        page.signature = self.create_signature(page)\n        self.data_store.remove_link_to_crawl(page.url)\n        self.data_store.insert_crawled_link(page.url, page.signature)\n\n    def crawl(self):\n        while True:\n            page = self.data_store.extract_max_priority_page()\n            if page is None:\n                break\n            if self.data_store.crawled_similar(page.signature):\n                self.data_store.reduce_priority_link_to_crawl(page.url)\n            else:\n                self.crawl_page(page)"
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Handling duplicates"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We need to be careful the web crawler doesn't get stuck in an infinite loop, which happens when the graph contains a cycle."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Clarify with your interviewer how much code you are expected to write"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We'll want to remove duplicate urls:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "For smaller lists we could use something like "
+                },
+                {
+                  "style": "code",
+                  "text": "sort | unique"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "With 1 billion links to crawl, we could use "
+                },
+                {
+                  "style": "strong",
+                  "text": "MapReduce"
+                },
+                {
+                  "text": " to output only entries that have a frequency of 1"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "class RemoveDuplicateUrls(MRJob):\n\n    def mapper(self, _, line):\n        yield line, 1\n\n    def reducer(self, key, values):\n        total = sum(values)\n        if total == 1:\n            yield key, total"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Detecting duplicate content is more complex. We could generate a signature based on the contents of the page and compare those two signatures for similarity. Some potential algorithms are "
+            },
+            {
+              "href": "https://en.wikipedia.org/wiki/Jaccard_index",
+              "text": "Jaccard index"
+            },
+            {
+              "text": " and "
+            },
+            {
+              "href": "https://en.wikipedia.org/wiki/Cosine_similarity",
+              "text": "cosine similarity"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Determining when to update the crawl results"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Pages need to be crawled regularly to ensure freshness. Crawl results could have a "
+            },
+            {
+              "style": "code",
+              "text": "timestamp"
+            },
+            {
+              "text": " field that indicates the last time a page was crawled. After a default time period, say one week, all pages should be refreshed. Frequently updated or more popular sites could be refreshed in shorter intervals."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Although we won't dive into details on analytics, we could do some data mining to determine the mean time before a particular page is updated, and use that statistic to determine how often to re-crawl the page."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We might also choose to support a "
+            },
+            {
+              "style": "code",
+              "text": "Robots.txt"
+            },
+            {
+              "text": " file that gives webmasters control of crawl frequency."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Use case: User inputs a search term and sees a list of relevant pages with titles and snippets"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Client"
+                },
+                {
+                  "text": " sends a request to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                },
+                {
+                  "text": ", running as a "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#reverse-proxy-web-server",
+                  "text": "reverse proxy"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Web Server"
+                },
+                {
+                  "text": " forwards the request to the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Query API"
+                },
+                {
+                  "text": " server"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Query API"
+                },
+                {
+                  "text": " server does the following:"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Parses the query"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Removes markup"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Breaks up the text into terms"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Fixes typos"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Normalizes capitalization"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "Converts the query to use boolean operations"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Uses the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Reverse Index Service"
+                },
+                {
+                  "text": " to find documents matching the query"
+                }
+              ]
+            },
+            {
+              "depth": 2,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Reverse Index Service"
+                },
+                {
+                  "text": " ranks the matching results and returns the top ones"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Uses the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Document Service"
+                },
+                {
+                  "text": " to return titles and snippets"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We'll use a public "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#representational-state-transfer-rest",
+              "style": "strong",
+              "text": "REST API"
+            },
+            {
+              "text": ":"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "$ curl https://search.com/api/v1/search?query=hello+world"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Response:"
+            }
+          ]
+        },
+        {
+          "type": "code",
+          "text": "{\n    \"title\": \"foo's title\",\n    \"snippet\": \"foo's snippet\",\n    \"link\": \"https://foo.com\",\n},\n{\n    \"title\": \"bar's title\",\n    \"snippet\": \"bar's snippet\",\n    \"link\": \"https://bar.com\",\n},\n{\n    \"title\": \"baz's title\",\n    \"snippet\": \"baz's snippet\",\n    \"link\": \"https://baz.com\",\n},"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "For internal communications, we could use "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#remote-procedure-call-rpc",
+              "text": "Remote Procedure Calls"
+            },
+            {
+              "text": "."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "Step 4: Scale the design",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Identify and address bottlenecks, given the constraints."
+            }
+          ]
+        },
+        {
+          "type": "image",
+          "src": "images/web-crawler/bWxPtQA.png",
+          "alt": "Imgur",
+          "caption": ""
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "strong",
+              "text": "Important: Do not simply jump right into the final design from the initial design!"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "State you would 1) "
+            },
+            {
+              "style": "strong",
+              "text": "Benchmark/Load Test"
+            },
+            {
+              "text": ", 2) "
+            },
+            {
+              "style": "strong",
+              "text": "Profile"
+            },
+            {
+              "text": " for bottlenecks 3) address bottlenecks while evaluating alternatives and trade-offs, and 4) repeat. See "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer/blob/master/solutions/system_design/scaling_aws/README.md",
+              "text": "Design a system that scales to millions of users on AWS"
+            },
+            {
+              "text": " as a sample on how to iteratively scale the initial design."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "It's important to discuss what bottlenecks you might encounter with the initial design and how you might address each of them. For example, what issues are addressed by adding a "
+            },
+            {
+              "style": "strong",
+              "text": "Load Balancer"
+            },
+            {
+              "text": " with multiple "
+            },
+            {
+              "style": "strong",
+              "text": "Web Servers"
+            },
+            {
+              "text": "? "
+            },
+            {
+              "style": "strong",
+              "text": "CDN"
+            },
+            {
+              "text": "? "
+            },
+            {
+              "style": "strong",
+              "text": "Master-Slave Replicas"
+            },
+            {
+              "text": "? What are the alternatives and "
+            },
+            {
+              "style": "strong",
+              "text": "Trade-Offs"
+            },
+            {
+              "text": " for each?"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "We'll introduce some components to complete the design and to address scalability issues. Internal load balancers are not shown to reduce clutter."
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "style": "em",
+              "text": "To avoid repeating discussions"
+            },
+            {
+              "text": ", refer to the following "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#index-of-system-design-topics",
+              "text": "system design topics"
+            },
+            {
+              "text": " for main talking points, tradeoffs, and alternatives:"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#domain-name-system",
+                  "text": "DNS"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#load-balancer",
+                  "text": "Load balancer"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#horizontal-scaling",
+                  "text": "Horizontal scaling"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#reverse-proxy-web-server",
+                  "text": "Web server (reverse proxy)"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#application-layer",
+                  "text": "API server (application layer)"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#cache",
+                  "text": "Cache"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#nosql",
+                  "text": "NoSQL"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#consistency-patterns",
+                  "text": "Consistency patterns"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#availability-patterns",
+                  "text": "Availability patterns"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Some searches are very popular, while others are only executed once. Popular queries can be served from a "
+            },
+            {
+              "style": "strong",
+              "text": "Memory Cache"
+            },
+            {
+              "text": " such as Redis or Memcached to reduce response times and to avoid overloading the "
+            },
+            {
+              "style": "strong",
+              "text": "Reverse Index Service"
+            },
+            {
+              "text": " and "
+            },
+            {
+              "style": "strong",
+              "text": "Document Service"
+            },
+            {
+              "text": ". The "
+            },
+            {
+              "style": "strong",
+              "text": "Memory Cache"
+            },
+            {
+              "text": " is also useful for handling the unevenly distributed traffic and traffic spikes. Reading 1 MB sequentially from memory takes about 250 microseconds, while reading from SSD takes 4x and from disk takes 80x longer."
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#latency-numbers-every-programmer-should-know",
+              "text": "1"
+            }
+          ]
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Below are a few other optimizations to the "
+            },
+            {
+              "style": "strong",
+              "text": "Crawling Service"
+            },
+            {
+              "text": ":"
+            }
+          ]
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "To handle the data size and request load, the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Reverse Index Service"
+                },
+                {
+                  "text": " and "
+                },
+                {
+                  "style": "strong",
+                  "text": "Document Service"
+                },
+                {
+                  "text": " will likely need to make heavy use sharding and federation."
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "DNS lookup can be a bottleneck, the "
+                },
+                {
+                  "style": "strong",
+                  "text": "Crawler Service"
+                },
+                {
+                  "text": " can keep its own DNS lookup that is refreshed periodically"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "The "
+                },
+                {
+                  "style": "strong",
+                  "text": "Crawler Service"
+                },
+                {
+                  "text": " can improve performance and reduce memory usage by keeping many open connections at a time, referred to as "
+                },
+                {
+                  "href": "https://en.wikipedia.org/wiki/Connection_pool",
+                  "text": "connection pooling"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Switching to "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#user-datagram-protocol-udp",
+                  "text": "UDP"
+                },
+                {
+                  "text": " could also boost performance"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Web crawling is bandwidth intensive, ensure there is enough bandwidth to sustain high throughput"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "Additional talking points",
+      "blocks": [
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Additional topics to dive into, depending on the problem scope and time remaining."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "SQL scaling patterns"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#master-slave-replication",
+                  "text": "Read replicas"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#federation",
+                  "text": "Federation"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#sharding",
+                  "text": "Sharding"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#denormalization",
+                  "text": "Denormalization"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#sql-tuning",
+                  "text": "SQL Tuning"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 4,
+          "text": "NoSQL"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#key-value-store",
+                  "text": "Key-value store"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#document-store",
+                  "text": "Document store"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#wide-column-store",
+                  "text": "Wide column store"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#graph-database",
+                  "text": "Graph database"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#sql-or-nosql",
+                  "text": "SQL vs NoSQL"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Caching"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Where to cache"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#client-caching",
+                  "text": "Client caching"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#cdn-caching",
+                  "text": "CDN caching"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#web-server-caching",
+                  "text": "Web server caching"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#database-caching",
+                  "text": "Database caching"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#application-caching",
+                  "text": "Application caching"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "What to cache"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#caching-at-the-database-query-level",
+                  "text": "Caching at the database query level"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#caching-at-the-object-level",
+                  "text": "Caching at the object level"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "When to update the cache"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#cache-aside",
+                  "text": "Cache-aside"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#write-through",
+                  "text": "Write-through"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#write-behind-write-back",
+                  "text": "Write-behind (write-back)"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#refresh-ahead",
+                  "text": "Refresh ahead"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Asynchronism and microservices"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#message-queues",
+                  "text": "Message queues"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#task-queues",
+                  "text": "Task queues"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#back-pressure",
+                  "text": "Back pressure"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#microservices",
+                  "text": "Microservices"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Communications"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Discuss tradeoffs:"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "External communication with clients - "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#representational-state-transfer-rest",
+                  "text": "HTTP APIs following REST"
+                }
+              ]
+            },
+            {
+              "depth": 1,
+              "content": [
+                {
+                  "text": "Internal communications - "
+                },
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#remote-procedure-call-rpc",
+                  "text": "RPC"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "href": "https://github.com/donnemartin/system-design-primer#service-discovery",
+                  "text": "Service discovery"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Security"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "Refer to the "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#security",
+              "text": "security section"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Latency numbers"
+        },
+        {
+          "type": "paragraph",
+          "content": [
+            {
+              "text": "See "
+            },
+            {
+              "href": "https://github.com/donnemartin/system-design-primer#latency-numbers-every-programmer-should-know",
+              "text": "Latency numbers every programmer should know"
+            },
+            {
+              "text": "."
+            }
+          ]
+        },
+        {
+          "type": "heading",
+          "level": 3,
+          "text": "Ongoing"
+        },
+        {
+          "type": "list",
+          "ordered": false,
+          "items": [
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Continue benchmarking and monitoring your system to address bottlenecks as they come up"
+                }
+              ]
+            },
+            {
+              "depth": 0,
+              "content": [
+                {
+                  "text": "Scaling is an iterative process"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

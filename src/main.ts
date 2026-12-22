@@ -45,6 +45,15 @@ import {
   type Scenario,
 } from './simulation/load.ts';
 import { renderLesson } from './ui/lesson.ts';
+import { renderLibrary } from './ui/library.ts';
+import { renderLinkCard, renderReading } from './ui/reading.ts';
+import {
+  loadLibrary,
+  type LinkCard,
+  type LinkSource,
+  type Reading,
+  type Shelf,
+} from './content/library.ts';
 import { renderNutshell } from './ui/nutshell.ts';
 import { DRAG_FORMAT, renderPalette } from './ui/palette.ts';
 import {
@@ -159,6 +168,11 @@ const nutshellOpenButton =
   document.querySelector<HTMLElement>('#nutshell-open')!;
 const nutshellCloseButton =
   document.querySelector<HTMLElement>('#nutshell-close')!;
+const library = document.querySelector<HTMLElement>('#library')!;
+const libraryContent = document.querySelector<HTMLElement>('#library-content')!;
+const libraryOpenButton = document.querySelector<HTMLElement>('#library-open')!;
+const libraryCloseButton =
+  document.querySelector<HTMLElement>('#library-close')!;
 const toastMessage = document.querySelector<HTMLElement>('#toast-message')!;
 const toastAction = document.querySelector<HTMLElement>('#toast-action')!;
 const boardElement = document.querySelector<HTMLElement>('.board')!;
@@ -221,6 +235,13 @@ const activePointers = new Map<number, Point>();
 let pointer: Point = { x: 0, y: 0 };
 let currentTemplate: Template | null = null;
 let currentSection: TemplateSection | null = null;
+// A reading or linked question open in the drawer, in place of a lesson.
+let currentReading:
+  | { type: 'reading'; reading: Reading; url: string }
+  | { type: 'card'; card: LinkCard; source: LinkSource }
+  | null = null;
+// Loaded once, the first time the library opens.
+let shelves: Promise<Shelf[]> | null = null;
 let lessonOpen = true;
 // What the drawer currently shows, so it is only rebuilt when that changes.
 let drawerShowing = '';
@@ -413,6 +434,8 @@ function openTemplate(id: string): void {
   templateSelect.value = currentTemplate?.id ?? '';
   scene.selection = null;
   if (currentTemplate) {
+    // A lesson board brings its own lesson; Blank board keeps a reading.
+    currentReading = null;
     undoHistory.clear();
     loadTemplate(design, currentTemplate);
   } else {
@@ -613,23 +636,40 @@ window.addEventListener('drop', (event) => {
  */
 function syncDrawer(): void {
   const node = nodeToExplain();
-  const showLesson = !node && currentTemplate !== null && lessonOpen;
+  const hasLesson = currentReading !== null || currentTemplate !== null;
+  const showLesson = !node && hasLesson && lessonOpen;
+  const lessonId = currentReading
+    ? `read:${currentReading.type === 'reading' ? currentReading.reading.id : currentReading.card.id}`
+    : `lesson:${currentTemplate?.id}`;
   const showing = node
     ? `${drawerRequest!.view}:${node.id}:${node.label ?? ''}:${fixState(node.id)}`
     : showLesson
-      ? `lesson:${currentTemplate!.id}`
+      ? lessonId
       : '';
 
   lessonOpenButton.hidden =
-    !currentTemplate || lessonOpen || scene.selection?.type === 'node';
+    !hasLesson || lessonOpen || scene.selection?.type === 'node';
+  setText(
+    lessonOpenButton,
+    currentReading ? 'Back to the reading' : 'Learn why',
+  );
   if (showing === drawerShowing) return;
   drawerShowing = showing;
   drawer.hidden = showing === '';
+  // On a phone a reading takes the whole screen; Board switches back.
+  drawer.classList.toggle('drawer-reading', showLesson && !!currentReading);
 
+  const backToBoard = () => setLessonOpen(false);
   if (node && drawerRequest!.view === 'fix') {
     renderFix(node.id);
   } else if (node) {
     renderComponentInfo(drawerContent, findKind(node.kind), node.label);
+  } else if (showLesson && currentReading?.type === 'reading') {
+    const { reading, url } = currentReading;
+    renderReading(drawerContent, reading, url, backToBoard);
+  } else if (showLesson && currentReading?.type === 'card') {
+    const { card, source } = currentReading;
+    renderLinkCard(drawerContent, card, source, backToBoard);
   } else if (showLesson) {
     renderLesson(drawerContent, currentTemplate!, currentSection!);
   }
@@ -664,6 +704,7 @@ menuBackdrop.addEventListener('click', () => setMenuOpen(false));
 
 /** The Nutshell page covers the board; its address is #nutshell. */
 function setNutshellOpen(open: boolean): void {
+  if (open) setLibraryOpen(false);
   nutshell.hidden = !open;
   nutshellOpenButton.ariaPressed = String(open);
   setMenuOpen(false);
@@ -675,6 +716,61 @@ nutshellOpenButton.addEventListener('click', () =>
   setNutshellOpen(nutshell.hidden),
 );
 nutshellCloseButton.addEventListener('click', () => setNutshellOpen(false));
+
+async function fetchJson(url: string): Promise<unknown | null> {
+  try {
+    const response = await fetch(url, {
+      headers: { Accept: 'application/json' },
+    });
+    return response.ok ? await response.json() : null;
+  } catch {
+    // Missing (no personal copies here) or not JSON: nothing to show.
+    return null;
+  }
+}
+
+/** The library covers the board, like the Nutshell page. */
+function setLibraryOpen(open: boolean): void {
+  if (open && !nutshell.hidden) setNutshellOpen(false);
+  library.hidden = !open;
+  libraryOpenButton.ariaPressed = String(open);
+  setMenuOpen(false);
+  if (!open) return;
+  library.scrollTop = 0;
+  shelves ??= loadLibrary(import.meta.env.BASE_URL, fetchJson);
+  shelves.then((loaded) =>
+    renderLibrary(libraryContent, loaded, openReading, openCard),
+  );
+}
+libraryOpenButton.addEventListener('click', () =>
+  setLibraryOpen(library.hidden),
+);
+libraryCloseButton.addEventListener('click', () => setLibraryOpen(false));
+
+/** Opens a reading in the drawer, next to whatever is on the board. */
+async function openReading(item: { url: string; title: string }) {
+  const reading = (await fetchJson(item.url)) as Reading | null;
+  if (!reading) {
+    showToast(`Couldn't open "${item.title}".`, { error: true });
+    return;
+  }
+  currentReading = { type: 'reading', reading, url: item.url };
+  showLessonFor();
+}
+
+function openCard(card: LinkCard, source: LinkSource): void {
+  currentReading = { type: 'card', card, source };
+  showLessonFor();
+}
+
+function showLessonFor(): void {
+  setLibraryOpen(false);
+  scene.selection = null;
+  drawerRequest = null;
+  lessonOpen = true;
+  drawerShowing = '';
+  syncDrawer();
+}
 
 blankBoardButton.addEventListener('click', () => {
   setNutshellOpen(false);
@@ -1544,9 +1640,13 @@ canvas.addEventListener('drop', (event) => {
 window.addEventListener('keydown', (event) => {
   if (event.target instanceof HTMLSelectElement) return;
   const key = event.key.toLowerCase();
-  // The board is hidden behind the Nutshell page, so leave it alone.
+  // The board is hidden behind the Nutshell or Library page: leave it alone.
   if (!nutshell.hidden) {
     if (key === 'escape') setNutshellOpen(false);
+    return;
+  }
+  if (!library.hidden) {
+    if (key === 'escape') setLibraryOpen(false);
     return;
   }
   // Ctrl on Windows and Linux, Cmd on macOS.

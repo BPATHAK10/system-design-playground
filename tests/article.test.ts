@@ -118,3 +118,15 @@ test('content splits into sections at each h2, after an introduction', () => {
     ],
   );
 });
+
+test('images inside a paragraph, even inside a link, become image blocks', () => {
+  assert.deepEqual(
+    blocksOf(
+      '<p>Look:</p><p><a href="big.png"><img src="a.png" alt="A"></a></p>',
+    ),
+    [
+      { type: 'paragraph', content: [{ text: 'Look:' }] },
+      { type: 'image', src: 'saved/a.png', alt: 'A', caption: '' },
+    ],
+  );
+});
