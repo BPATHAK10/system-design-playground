@@ -162,6 +162,7 @@ export function renderReading(
   reading: Reading,
   readingUrl: string,
   onBoard: () => void,
+  check?: HTMLElement,
 ): void {
   const question = reading.kind === 'question';
   const shown = question
@@ -199,7 +200,7 @@ export function renderReading(
     reveal.setAttribute('type', 'button');
     reveal.addEventListener('click', () => {
       revealed.set(reading.id, shown + 1);
-      renderReading(container, reading, readingUrl, onBoard);
+      renderReading(container, reading, readingUrl, onBoard, check);
       // Keep the new step in view, not the top of the reading.
       container.querySelectorAll('.drawer-section')[shown]?.scrollIntoView({
         block: 'start',
@@ -222,10 +223,11 @@ export function renderReading(
     again.setAttribute('type', 'button');
     again.addEventListener('click', () => {
       revealed.delete(reading.id);
-      renderReading(container, reading, readingUrl, onBoard);
+      renderReading(container, reading, readingUrl, onBoard, check);
     });
     children.push(again);
   }
+  if (check) children.push(check);
   children.push(notesField(reading.id));
   container.replaceChildren(...children);
 }
@@ -239,6 +241,7 @@ export function renderLinkCard(
   card: LinkCard,
   source: LinkSource,
   onBoard: () => void,
+  check?: HTMLElement,
 ): void {
   const open = link(
     `Open on ${source.name} ↗`,
@@ -282,6 +285,7 @@ export function renderLinkCard(
     );
     children.push(answer);
   }
+  if (check) children.push(check);
   children.push(notesField(card.id));
   container.replaceChildren(...children);
 }

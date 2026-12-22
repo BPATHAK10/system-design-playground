@@ -2066,3 +2066,105 @@ kbd {
 .drawer li {
   overflow-wrap: anywhere;
 }
+
+/* Checking a design against answer keys and your own rules. */
+.check-set {
+  margin-top: 14px;
+}
+
+.check-title {
+  margin: 0;
+  font-size: var(--text-ui);
+}
+
+.check-answer {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  font-size: var(--text-ui);
+}
+
+.check-answer input,
+.check-answer select,
+.check-editor input,
+.check-editor select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-control);
+  border-radius: 8px;
+  background: var(--surface-node);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-ui);
+}
+
+.check-results {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.check-result {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.check-result p {
+  margin: 4px 0 0;
+  font-size: var(--text-ui);
+}
+
+.check-right .check-says strong {
+  color: var(--status-fine);
+}
+
+.check-close .check-says strong {
+  color: var(--status-busy);
+}
+
+.check-wrong .check-says strong {
+  color: var(--status-over);
+}
+
+.check-detail,
+.check-source {
+  color: var(--muted);
+}
+
+.check-run {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 14px;
+}
+
+.check-delete {
+  width: auto;
+  margin-top: 8px;
+}
+
+.check-own {
+  margin-top: 16px;
+}
+
+.check-own summary {
+  cursor: pointer;
+}
+
+.check-editor,
+.check-editor-fields {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.check-arrow {
+  text-align: center;
+  color: var(--muted);
+}
+
+.check-problems {
+  margin: 0;
+  color: var(--status-over);
+  font-size: var(--text-ui);
+}

@@ -14,7 +14,8 @@
     "check": "tsc && prettier --check . && npm test",
     "format": "prettier --write",
     "sdp": "node bin/sdp.ts",
-    "fetch-sources": "node bin/fetch-sources.ts"
+    "fetch-sources": "node bin/fetch-sources.ts",
+    "draft-keys": "node bin/draft-keys.ts"
   },
   "devDependencies": {
     "@types/node": "^22.18.0",

@@ -13,6 +13,8 @@ export interface LinkCard {
   url: string;
   /** Their answer, opened only when asked for. */
   answerUrl?: string;
+  /** Readings that answer the same question, whose keys can check it. */
+  keys?: string[];
 }
 
 export interface LinkSource {
@@ -65,6 +67,11 @@ export async function loadLibrary(
     }
   }
   return shelves;
+}
+
+/** A reading's answer key sits beside it: pastebin.json, pastebin.key.json. */
+export function keyUrl(readingUrl: string): string {
+  return readingUrl.replace(/\.json$/, '.key.json');
 }
 
 /** Where a figure in a reading is: relative to the reading's own file. */

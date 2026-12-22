@@ -29,6 +29,11 @@ export interface Scenario {
   queriesPerRequest: number;
   /** Components taken down to see what happens: they answer nothing. */
   down?: ReadonlySet<string>;
+  /**
+   * Daily users across all clients, shared in proportion to theirs: to see
+   * whether a design holds the traffic a question states.
+   */
+  totalUsers?: number;
 }
 
 /** A spike: 10× the traffic for a moment (a viral post, a TV ad). */
@@ -129,6 +134,8 @@ export function computeLoad(
     design,
     scenario.down,
   );
+  const allUsers = clients.reduce((sum, client) => sum + usersOf(client), 0);
+  const scale = scenario.totalUsers ? scenario.totalUsers / allUsers : 1;
   const arriving = new Map<string, number>();
   // Requests that are all writes: what a primary gets when reads go elsewhere.
   const arrivingWrites = new Map<string, number>();
@@ -136,7 +143,7 @@ export function computeLoad(
     const node = design.getNode(id);
     const sent =
       node.kind === 'client'
-        ? requestsFrom(node, scenario)
+        ? requestsFrom(node, scenario) * scale
         : passedOn(
             node.kind,
             arriving.get(id) ?? 0,

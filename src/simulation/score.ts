@@ -236,17 +236,13 @@ function waitedOn(design: Design): Set<string> {
  * or, for a database, one it copies its changes to or from. Managed
  * services keep their own copies.
  */
-function reliability(
-  design: Design,
-  nameOf: (id: string) => string,
-): Deduction[] {
+export function singlePointsOfFailure(design: Design): string[] {
   const { forward } = requestRoutes(design);
-  const deductions: Deduction[] = [];
   const sameKind = (a: string, b: string) =>
     a !== b && design.getNode(a).kind === design.getNode(b).kind;
-  for (const id of waitedOn(design)) {
+  return [...waitedOn(design)].filter((id) => {
     const { kind } = design.getNode(id);
-    if (NOT_YOURS.has(kind) || findKind(kind).redundant) continue;
+    if (NOT_YOURS.has(kind) || findKind(kind).redundant) return false;
     const callers = design.nodes.filter((node) =>
       forward(node.id).includes(id),
     );
@@ -260,14 +256,19 @@ function reliability(
           (from.nodeId === id && sameKind(to.nodeId, id)) ||
           (to.nodeId === id && sameKind(from.nodeId, id)),
       );
-    if (sharesCaller || replicated) continue;
-    deductions.push({
-      points: 3,
-      reason: `If ${nameOf(id)} fails, users wait on it and nothing takes over.`,
-      nodeId: id,
-    });
-  }
-  return deductions;
+    return !sharesCaller && !replicated;
+  });
+}
+
+function reliability(
+  design: Design,
+  nameOf: (id: string) => string,
+): Deduction[] {
+  return singlePointsOfFailure(design).map((id) => ({
+    points: 3,
+    reason: `If ${nameOf(id)} fails, users wait on it and nothing takes over.`,
+    nodeId: id,
+  }));
 }
 
 /**

@@ -30,3 +30,13 @@ test('every pair of components can be looked up without error', () => {
     for (const b of COMPONENT_KINDS) adviseConnection(a.id, b.id);
   }
 });
+
+test('a rate limiter may keep its counters in a cache, but not reach a database', () => {
+  assert.equal(adviseConnection('rate-limiter', 'cache'), undefined);
+  assert.ok(adviseConnection('rate-limiter', 'sql-database'));
+});
+
+test('a CDN may fetch files from object storage, but not from a database', () => {
+  assert.equal(adviseConnection('cdn', 'object-storage'), undefined);
+  assert.ok(adviseConnection('cdn', 'sql-database'));
+});

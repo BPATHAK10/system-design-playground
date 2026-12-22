@@ -26,8 +26,20 @@
     "flip": true
   },
   {
-    "from": ["load-balancer", "api-gateway", "rate-limiter", "dns", "cdn"],
+    "from": ["load-balancer", "api-gateway", "dns"],
     "to": ["data"],
+    "problem": "This sits in front of servers and passes requests on to them. Reaching a database straight from here skips the code that decides what to read or write.",
+    "suggestion": "Connect it to an App Server, and the App Server to the data."
+  },
+  {
+    "from": ["rate-limiter"],
+    "to": ["sql-database", "nosql-database", "search-index", "object-storage"],
+    "problem": "This sits in front of servers and passes requests on to them. Reaching a database straight from here skips the code that decides what to read or write.",
+    "suggestion": "Connect it to an App Server, and the App Server to the data."
+  },
+  {
+    "from": ["cdn"],
+    "to": ["sql-database", "nosql-database", "search-index", "cache"],
     "problem": "This sits in front of servers and passes requests on to them. Reaching a database straight from here skips the code that decides what to read or write.",
     "suggestion": "Connect it to an App Server, and the App Server to the data."
   },

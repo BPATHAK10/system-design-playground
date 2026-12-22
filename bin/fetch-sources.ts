@@ -178,7 +178,11 @@ async function byteByteGo(): Promise<LibrarySource> {
     const reading: Reading = {
       id: `bytebytego/${link.slug}`,
       title: `${chapter}. ${title}`,
-      kind: hasSteps({ sections }) ? 'question' : 'reading',
+      // "Design A Key-value Store" has no Step headings, yet is a question.
+      kind:
+        hasSteps({ sections }) || /^Design /.test(title)
+          ? 'question'
+          : 'reading',
       source: source.name,
       author: source.author,
       license: source.license,

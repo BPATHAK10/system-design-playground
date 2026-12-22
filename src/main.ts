@@ -47,7 +47,10 @@ import {
 import { renderLesson } from './ui/lesson.ts';
 import { renderLibrary } from './ui/library.ts';
 import { renderLinkCard, renderReading } from './ui/reading.ts';
+import { checkSection } from './ui/checkPanel.ts';
+import type { AnswerKey } from './simulation/answerKey.ts';
 import {
+  keyUrl,
   loadLibrary,
   type LinkCard,
   type LinkSource,
@@ -237,8 +240,8 @@ let currentTemplate: Template | null = null;
 let currentSection: TemplateSection | null = null;
 // A reading or linked question open in the drawer, in place of a lesson.
 let currentReading:
-  | { type: 'reading'; reading: Reading; url: string }
-  | { type: 'card'; card: LinkCard; source: LinkSource }
+  | { type: 'reading'; reading: Reading; url: string; check?: HTMLElement }
+  | { type: 'card'; card: LinkCard; source: LinkSource; check: HTMLElement }
   | null = null;
 // Loaded once, the first time the library opens.
 let shelves: Promise<Shelf[]> | null = null;
@@ -665,11 +668,11 @@ function syncDrawer(): void {
   } else if (node) {
     renderComponentInfo(drawerContent, findKind(node.kind), node.label);
   } else if (showLesson && currentReading?.type === 'reading') {
-    const { reading, url } = currentReading;
-    renderReading(drawerContent, reading, url, backToBoard);
+    const { reading, url, check } = currentReading;
+    renderReading(drawerContent, reading, url, backToBoard, check);
   } else if (showLesson && currentReading?.type === 'card') {
-    const { card, source } = currentReading;
-    renderLinkCard(drawerContent, card, source, backToBoard);
+    const { card, source, check } = currentReading;
+    renderLinkCard(drawerContent, card, source, backToBoard, check);
   } else if (showLesson) {
     renderLesson(drawerContent, currentTemplate!, currentSection!);
   }
@@ -749,18 +752,61 @@ libraryCloseButton.addEventListener('click', () => setLibraryOpen(false));
 
 /** Opens a reading in the drawer, next to whatever is on the board. */
 async function openReading(item: { url: string; title: string }) {
-  const reading = (await fetchJson(item.url)) as Reading | null;
+  const [reading, key] = await Promise.all([
+    fetchJson(item.url) as Promise<Reading | null>,
+    fetchJson(keyUrl(item.url)) as Promise<AnswerKey | null>,
+  ]);
   if (!reading) {
     showToast(`Couldn't open "${item.title}".`, { error: true });
     return;
   }
-  currentReading = { type: 'reading', reading, url: item.url };
+  const check =
+    reading.kind === 'question'
+      ? checkFor(reading.id, key ? [{ source: reading.source, key }] : [])
+      : undefined;
+  currentReading = { type: 'reading', reading, url: item.url, check };
   showLessonFor();
 }
 
-function openCard(card: LinkCard, source: LinkSource): void {
-  currentReading = { type: 'card', card, source };
+/**
+ * A linked question, checked with the keys of readings that answer the
+ * same question (those that exist here) and your own rules.
+ */
+async function openCard(card: LinkCard, source: LinkSource) {
+  const loaded = shelves ? await shelves : [];
+  const keys: { source: string; key: AnswerKey }[] = [];
+  for (const id of card.keys ?? []) {
+    for (const shelf of loaded) {
+      const item = shelf.items.find((candidate) => candidate.id === id);
+      const key =
+        item && ((await fetchJson(keyUrl(item.url))) as AnswerKey | null);
+      if (key) keys.push({ source: shelf.name, key });
+    }
+  }
+  currentReading = {
+    type: 'card',
+    card,
+    source,
+    check: checkFor(card.id, keys),
+  };
   showLessonFor();
+}
+
+function checkFor(
+  ownerId: string,
+  keys: { source: string; key: AnswerKey }[],
+): HTMLElement {
+  return checkSection({
+    keys,
+    ownerId,
+    design,
+    showMe: ([id]) => {
+      scene.selection = { type: 'node', id };
+      scene.openWheel = `node:${id}`;
+      // On a phone the reading covers the board: show the board.
+      if (isPhoneLayout()) setLessonOpen(false);
+    },
+  });
 }
 
 function showLessonFor(): void {

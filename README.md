@@ -51,6 +51,18 @@ published. System Design School and NeetCode are linked, never copied (their
 terms forbid it): their questions open on their sites or in a frame, from
 `src/content/questionLinks.json`.
 
+**Answer keys.** A question's key sits beside it (`pastebin.key.json` next to
+`pastebin.json`): rules **Check your design** tests the board and your answers
+against (`src/simulation/answerKey.ts`). A rule asks for a component, a path
+of components, no single point of failure, a number of users held, a number
+worked out, or a choice, and quotes the sentence it comes from.
+`npm run draft-keys` drafts keys from the text (components by their words,
+numbers from the estimates, services it can't place); a person reviews each
+draft before writing the key, and `tests/answerKeys.test.ts` checks every
+quote is word for word in its reading. Keys from personal copies stay with
+them. Linked questions use the keys of readings that answer the same question
+(`keys` in `questionLinks.json`), and anyone can add rules of their own.
+
 ## I want to…
 
 | I want to…                                    | Do this                                                                                                         |

@@ -15,7 +15,8 @@
           "id": "sds/chatapp",
           "title": "Chat app",
           "url": "https://systemdesignschool.io/problems/chatapp",
-          "answerUrl": "https://systemdesignschool.io/problems/chatapp/solution"
+          "answerUrl": "https://systemdesignschool.io/problems/chatapp/solution",
+          "keys": ["bytebytego/design-a-chat-system", "karan/whatsapp"]
         },
         {
           "id": "sds/chatgpt",
@@ -45,7 +46,8 @@
           "id": "sds/distributed-kv-store",
           "title": "Distributed key-value store",
           "url": "https://systemdesignschool.io/problems/distributed-kv-store",
-          "answerUrl": "https://systemdesignschool.io/problems/distributed-kv-store/solution"
+          "answerUrl": "https://systemdesignschool.io/problems/distributed-kv-store/solution",
+          "keys": ["bytebytego/design-a-key-value-store"]
         },
         {
           "id": "sds/dropbox",
@@ -129,7 +131,8 @@
           "id": "sds/netflix",
           "title": "Netflix",
           "url": "https://systemdesignschool.io/problems/netflix",
-          "answerUrl": "https://systemdesignschool.io/problems/netflix/solution"
+          "answerUrl": "https://systemdesignschool.io/problems/netflix/solution",
+          "keys": ["karan/netflix"]
         },
         {
           "id": "sds/news-aggregator",
@@ -141,7 +144,8 @@
           "id": "sds/news-feed",
           "title": "News feed",
           "url": "https://systemdesignschool.io/problems/news-feed",
-          "answerUrl": "https://systemdesignschool.io/problems/news-feed/solution"
+          "answerUrl": "https://systemdesignschool.io/problems/news-feed/solution",
+          "keys": ["bytebytego/design-a-news-feed-system"]
         },
         {
           "id": "sds/online-auction",
@@ -153,7 +157,8 @@
           "id": "sds/pastebin",
           "title": "Pastebin",
           "url": "https://systemdesignschool.io/problems/pastebin",
-          "answerUrl": "https://systemdesignschool.io/problems/pastebin/solution"
+          "answerUrl": "https://systemdesignschool.io/problems/pastebin/solution",
+          "keys": ["primer/pastebin"]
         },
         {
           "id": "sds/payment-system",
@@ -177,7 +182,8 @@
           "id": "sds/rate-limiter",
           "title": "Rate limiter",
           "url": "https://systemdesignschool.io/problems/rate-limiter",
-          "answerUrl": "https://systemdesignschool.io/problems/rate-limiter/solution"
+          "answerUrl": "https://systemdesignschool.io/problems/rate-limiter/solution",
+          "keys": ["bytebytego/design-a-rate-limiter"]
         },
         {
           "id": "sds/robinhood",
@@ -207,7 +213,8 @@
           "id": "sds/twitter",
           "title": "Twitter",
           "url": "https://systemdesignschool.io/problems/twitter",
-          "answerUrl": "https://systemdesignschool.io/problems/twitter/solution"
+          "answerUrl": "https://systemdesignschool.io/problems/twitter/solution",
+          "keys": ["primer/twitter", "karan/twitter"]
         },
         {
           "id": "sds/typeahead",
@@ -219,19 +226,22 @@
           "id": "sds/uber",
           "title": "Uber",
           "url": "https://systemdesignschool.io/problems/uber",
-          "answerUrl": "https://systemdesignschool.io/problems/uber/solution"
+          "answerUrl": "https://systemdesignschool.io/problems/uber/solution",
+          "keys": ["karan/uber"]
         },
         {
           "id": "sds/url-shortener",
           "title": "URL shortener",
           "url": "https://systemdesignschool.io/problems/url-shortener",
-          "answerUrl": "https://systemdesignschool.io/problems/url-shortener/solution"
+          "answerUrl": "https://systemdesignschool.io/problems/url-shortener/solution",
+          "keys": ["bytebytego/design-a-url-shortener", "karan/url-shortener"]
         },
         {
           "id": "sds/web-crawler",
           "title": "Web crawler",
           "url": "https://systemdesignschool.io/problems/web-crawler",
-          "answerUrl": "https://systemdesignschool.io/problems/web-crawler/solution"
+          "answerUrl": "https://systemdesignschool.io/problems/web-crawler/solution",
+          "keys": ["bytebytego/design-a-web-crawler", "primer/web-crawler"]
         },
         {
           "id": "sds/webhook",
@@ -249,7 +259,8 @@
           "id": "sds/youtube",
           "title": "YouTube",
           "url": "https://systemdesignschool.io/problems/youtube",
-          "answerUrl": "https://systemdesignschool.io/problems/youtube/solution"
+          "answerUrl": "https://systemdesignschool.io/problems/youtube/solution",
+          "keys": ["bytebytego/design-youtube"]
         }
       ]
     },

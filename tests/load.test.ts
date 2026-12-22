@@ -374,3 +374,18 @@ test('monitoring going down never stops users getting answers', () => {
   const report = computeLoad(design, down(id('logs')));
   assert.equal(report.health.get(id('users')), 'fast');
 });
+
+test('a stated total of users is shared among clients in proportion', () => {
+  const { design, id } = board(
+    { a: 'client', b: 'client', app: 'app-server' },
+    ['a>app', 'b>app'],
+  );
+  design.getNode(id('a')).users = usersSending(10);
+  design.getNode(id('b')).users = usersSending(30);
+  const report = computeLoad(design, {
+    peak: 1,
+    queriesPerRequest: 1,
+    totalUsers: usersSending(80),
+  });
+  assert.ok(Math.abs(report.nodes.get(id('app'))!.requests - 80) < 1e-9);
+});
