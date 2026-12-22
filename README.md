@@ -92,6 +92,7 @@ them. Linked questions use the keys of readings that answer the same question
 | Change a price                                | Edit `src/content/costs.json` (and its `read` date)                                                             |
 | Change the worlds of the Map                  | Edit `src/content/worlds.json`: levels are lesson boards or Library readings, bosses have answer keys           |
 | Change the landing page                       | `index.html` and `src/landing/`                                                                                 |
+| Change the help page                          | Edit `src/content/help.json`                                                                                    |
 | Publish                                       | Build and run the Docker image (see _Publishing_)                                                               |
 
 ## Where things live
@@ -163,6 +164,14 @@ npm run sdp -- import-terraform ./infra
 
 With Docker: `docker build -t system-design . && docker run -p 8080:80 system-design`
 serves the app; `docker build --target cli -t sdp .` makes the command-line tool.
+
+## Help
+
+**Help** (in the sidebar, the **?** key, or `app/#help`, linked from the
+landing page) has a guide for every part of the app, each with a Try it that
+opens what it describes, and answers to common questions; a search narrows
+both. The text lives in `src/content/help.json`: change it there when the
+app changes.
 
 ## The Map: worlds, levels and bosses
 

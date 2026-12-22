@@ -97,6 +97,28 @@ body {
   gap: 2px;
 }
 
+.sidebar-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 14px;
+}
+
+.help-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.help-open:hover {
+  text-decoration: underline;
+}
+
 .project-link {
   align-self: flex-start;
   color: var(--muted);
@@ -2948,4 +2970,73 @@ kbd {
     top: 30%;
     right: 12px;
   }
+}
+
+/* Help: contents, guides as numbered steps, and the questions. */
+.help-contents {
+  columns: 2 220px;
+  margin: 16px 0 0;
+  padding-left: 1.4em;
+}
+
+.help-contents li {
+  break-inside: avoid;
+  margin-bottom: 4px;
+}
+
+.help-contents[hidden],
+.help-guide[hidden],
+.help-faq[hidden],
+.help-question[hidden] {
+  display: none;
+}
+
+.help-contents-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.help-contents-link:hover {
+  text-decoration: underline;
+}
+
+.help-guide,
+.help-faq {
+  margin-top: var(--space-before-heading);
+  scroll-margin-top: 16px;
+}
+
+.help-guide h3,
+.help-faq h3 {
+  margin: 0 0 var(--space-after-heading);
+  color: var(--heading);
+  font-size: 22px;
+}
+
+.help-steps li {
+  margin-bottom: var(--space-paragraph);
+}
+
+.help-try {
+  width: auto;
+}
+
+.help-question {
+  border-top: 1px solid var(--border);
+}
+
+.help-question summary {
+  padding: 12px 0;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.help-question p {
+  margin: 0 0 14px;
+  color: var(--text);
 }

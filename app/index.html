@@ -34,13 +34,16 @@
               ><img src="/logo.svg" alt="" />System Design</a
             >
           </h1>
-          <a
-            class="project-link"
-            href="https://github.com/JoaoGeraldes/system-design-playground"
-            target="_blank"
-            rel="noopener"
-            >About the project ↗</a
-          >
+          <div class="sidebar-links">
+            <button id="help-open" class="help-open" type="button">Help</button>
+            <a
+              class="project-link"
+              href="https://github.com/JoaoGeraldes/system-design-playground"
+              target="_blank"
+              rel="noopener"
+              >About the project ↗</a
+            >
+          </div>
         </div>
         <nav class="sidebar-nav" aria-label="Learn">
           <button
@@ -766,6 +769,17 @@
           ×
         </button>
         <div id="library-content" class="nutshell-content"></div>
+      </article>
+      <article id="help" class="nutshell help" hidden>
+        <button
+          id="help-close"
+          class="icon-button"
+          type="button"
+          aria-label="Back to the board"
+        >
+          ×
+        </button>
+        <div id="help-content" class="nutshell-content"></div>
       </article>
       <article id="reader" class="nutshell reader" hidden>
         <button

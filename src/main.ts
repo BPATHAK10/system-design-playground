@@ -110,6 +110,7 @@ import {
   type ShelvedItem,
 } from './content/library.ts';
 import { renderNutshell } from './ui/nutshell.ts';
+import { renderHelp, type HelpTry } from './ui/help.ts';
 import { DRAG_FORMAT, renderPalette } from './ui/palette.ts';
 import {
   GROUP_CORNER_RADIUS,
@@ -279,6 +280,8 @@ const libraryOpenButton = document.querySelector<HTMLElement>('#library-open')!;
 const libraryCloseButton =
   document.querySelector<HTMLElement>('#library-close')!;
 const reader = document.querySelector<HTMLElement>('#reader')!;
+const help = document.querySelector<HTMLElement>('#help')!;
+const helpContent = document.querySelector<HTMLElement>('#help-content')!;
 const readerContent = document.querySelector<HTMLElement>('#reader-content')!;
 const readerCloseButton = document.querySelector<HTMLElement>('#reader-close')!;
 const toastMessage = document.querySelector<HTMLElement>('#toast-message')!;
@@ -730,6 +733,7 @@ window.addEventListener('popstate', () => {
   setNutshellOpen(false);
   if (hash === 'map') return setMapOpen(true);
   if (hash === 'library') return setLibraryOpen(true);
+  if (hash === 'help') return setHelpOpen(true);
   // Questions and designs keep their own boards.
   if (hash.startsWith('design:')) {
     const id = hash.slice('design:'.length);
@@ -1421,6 +1425,7 @@ menuBackdrop.addEventListener('click', () => setMenuOpen(false));
 function setNutshellOpen(open: boolean): void {
   if (open) setLibraryOpen(false);
   if (open) setReaderOpen(false);
+  if (open) setHelpOpen(false);
   const wasOpen = !nutshell.hidden;
   nutshell.hidden = !open;
   nutshellOpenButton.ariaPressed = String(open);
@@ -1428,6 +1433,37 @@ function setNutshellOpen(open: boolean): void {
   if (open) history.replaceState(null, '', '#nutshell');
   else if (wasOpen) history.replaceState(null, '', boardHash());
   if (open) nutshell.scrollTop = 0;
+}
+
+/** Help covers the board like the other pages; its address is #help. */
+function setHelpOpen(open: boolean): void {
+  if (open === !help.hidden) return;
+  if (open) {
+    setNutshellOpen(false);
+    setLibraryOpen(false);
+    setMapOpen(false);
+    setReaderOpen(false);
+    if (!helpContent.hasChildNodes()) renderHelp(helpContent, tryFromHelp);
+    help.scrollTop = 0;
+  }
+  help.hidden = !open;
+  setMenuOpen(false);
+  history.replaceState(null, '', open ? '#help' : boardHash());
+}
+document
+  .querySelector('#help-open')!
+  .addEventListener('click', () => setHelpOpen(true));
+document
+  .querySelector('#help-close')!
+  .addEventListener('click', () => setHelpOpen(false));
+
+/** A guide's Try it: the board or page it's about. */
+function tryFromHelp(target: HelpTry): void {
+  setHelpOpen(false);
+  if (target.page === 'map') setMapOpen(true);
+  if (target.page === 'library') setLibraryOpen(true);
+  if (target.page === 'nutshell') setNutshellOpen(true);
+  if (target.board !== undefined) openTemplate(target.board);
 }
 
 /** The board's own address: its question, design or lesson. */
@@ -1486,6 +1522,7 @@ function setMapOpen(open: boolean): void {
     setNutshellOpen(false);
     setLibraryOpen(false);
     setReaderOpen(false);
+    setHelpOpen(false);
   }
   map.hidden = !open;
   mapOpenButton.ariaPressed = String(open);
@@ -1578,6 +1615,7 @@ function setLibraryOpen(open: boolean, { keepPlace = false } = {}): void {
   if (open && !nutshell.hidden) setNutshellOpen(false);
   if (open && !map.hidden) setMapOpen(false);
   if (open) setReaderOpen(false);
+  if (open) setHelpOpen(false);
   library.hidden = !open;
   libraryOpenButton.ariaPressed = String(open);
   setMenuOpen(false);
@@ -3095,6 +3133,10 @@ window.addEventListener('keydown', (event) => {
     if (key === 'escape') setNutshellOpen(false);
     return;
   }
+  if (!help.hidden) {
+    if (key === 'escape') setHelpOpen(false);
+    return;
+  }
   if (!reader.hidden) {
     if (key === 'escape') closeReader();
     return;
@@ -3136,6 +3178,8 @@ window.addEventListener('keydown', (event) => {
     deleteSelection();
   } else if (key === 'f' && !shortcut && !event.altKey) {
     fitToDesign();
+  } else if (event.key === '?') {
+    setHelpOpen(true);
   }
 });
 
@@ -3497,4 +3541,5 @@ if (startHash.startsWith('q:')) void openQuestionById(startHash.slice(2));
 if (startHash === 'nutshell') setNutshellOpen(true);
 if (startHash === 'map') setMapOpen(true);
 if (startHash === 'library') setLibraryOpen(true);
+if (startHash === 'help') setHelpOpen(true);
 requestAnimationFrame(frame);

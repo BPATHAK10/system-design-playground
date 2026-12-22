@@ -1,0 +1,216 @@
+{
+  "title": "Help",
+  "lede": "How to use the playground: build a design, see where it breaks, learn why, and prove it on real interview questions. Search below, or pick a guide.",
+  "guides": [
+    {
+      "id": "first-steps",
+      "title": "Your first five minutes",
+      "steps": [
+        "Open Start with the basics (or Start from → the first Foundation). A small design loads, with its lesson beside it.",
+        "Turn on Show traffic in the sidebar. Dots run from the users through the design and back: blue going out, green coming back.",
+        "Click the users, then Users on their wheel, and pick a bigger number. Watch the bars under each part fill up.",
+        "Anything orange or red is struggling. Click it, then Fix, to see what to try. Learn why opens the lesson that explains it.",
+        "When the lesson makes sense, press Mark as done. The Map ticks it off and shows what comes next."
+      ],
+      "try": { "label": "Start with the basics", "board": "start-simple" }
+    },
+    {
+      "id": "build",
+      "title": "Build a design",
+      "steps": [
+        "Add a part: click it in the sidebar's list (it lands in the middle of the board) or drag it where you want it. Search the list by name or example: redis finds Cache, kafka finds Stream.",
+        "Connect two parts: drag from a dot on the edge of one (its port) onto the other. On a touch screen, tap a part first to show its ports.",
+        "Move a part by dragging it. Draw a group (a named area, like a region) with Draw a group.",
+        "Select several: press Select and drag a box, or hold Shift and drag on empty board. Shift- or Cmd-click adds or removes one. Delete removes them all; dragging one moves them all.",
+        "Click a part to open its wheel: set its Copies (×3 means three identical servers), Duplicate it, take it down, read about it (Info), see what to try (Fix) or delete it. Double-click a cable or a group's name to rename it.",
+        "Undo with Ctrl/⌘+Z. Tidy up rearranges everything so traffic reads left to right. F or ⤢ fits the whole design on screen."
+      ],
+      "try": { "label": "Open a blank board", "board": "" }
+    },
+    {
+      "id": "traffic",
+      "title": "Set the traffic and see what breaks",
+      "steps": [
+        "Users are daily users, each sending about 50 requests a day: a million users is about 580 requests a second.",
+        "Worst day is a rush: three times the traffic and four database queries per request. Spike is ten times the traffic for a moment.",
+        "The bar under each part shows how busy it is: green is fine, orange is busy (75% full or more), red is more than it can handle. The dot on the users says how they're doing.",
+        "The round button at the top right is the flow check: it lists what's wrong, in plain words, with what to try.",
+        "Take down a part from its wheel to see what fails with it. A load balancer moves its traffic to the copies left, and a database with a standby fails over to it. Restore it from the same wheel."
+      ],
+      "try": { "label": "Open Too many users", "board": "too-many-users" }
+    },
+    {
+      "id": "requests",
+      "title": "Watch requests flow",
+      "steps": [
+        "With Show traffic on, the panel at the bottom right plays, pauses (⏸), steps (⏭, while paused) and changes speed, from ¼× to 4×.",
+        "Each dot follows the same rules as the numbers: a load balancer sends it to one server, a cache answers most reads so they turn back early, and only writes hand work to a queue (pink dots nobody waits for).",
+        "Dots wait in line at busy parts, and the line grows as a part fills up. A red ✕ is a request dropped by a part that's too busy or down.",
+        "Follow one picks the next request from your busiest users and lists each hop: the network time to reach each part plus its time at its current load, next to the score's figures.",
+        "The line under the controls says how many requests each dot stands for. Open Legend for what every colour means."
+      ]
+    },
+    {
+      "id": "score",
+      "title": "Score, latency and cost",
+      "steps": [
+        "The letter at the top right is the design's grade, from five parts out of 10 each: performance, scalability, reliability, cost and operability. Open it to see every lost point and why; Show me points at the part.",
+        "It also shows how long the slowest request takes (p50: half are faster; p99: 1 in 100 is slower) and what the design would cost a month on AWS, priced from Amazon's public price list.",
+        "Compare: save the board as A, change it, save it as B, and see which does better row by row.",
+        "The ≈ button asks you to work the numbers out first (requests a second, how busy the busiest part is, the cost) and checks your answers: right within 10%, close within 25%."
+      ]
+    },
+    {
+      "id": "library",
+      "title": "Read and practise in the Library",
+      "steps": [
+        "The Library lists interview questions and readings from the sources you chose. Search, or narrow it by kind, status, source, topic and level (the world of the Map it belongs to).",
+        "A reading opens full page. ← Library takes you back where you were.",
+        "A question opens beside its own board: empty the first time, and as you left it after that. Its answer stays hidden until you reveal it, one step at a time.",
+        "Full screen and Side by side switch how a question sits beside the board.",
+        "✓ marks an entry done (the Map uses the same mark); Hide tidies one away (the Hidden filter brings it back); Look-alike titles finds near-duplicates.",
+        "Some questions live on other sites (System Design School, NeetCode): they open there, with their own answer behind a separate link. Every reading and question has My notes."
+      ],
+      "try": { "label": "Open the Library", "page": "library" }
+    },
+    {
+      "id": "check",
+      "title": "Check your design, then see the answer",
+      "steps": [
+        "Questions with an answer key show Check your design. Fill in the numbers it asks for and press Check my design: each check says whether your board passes, quoting the sentence of the source it comes from.",
+        "Add a rule of your own to check anything else the source says.",
+        "Once every step is revealed, Put the answer on the board builds the design the answer key describes. If your board had work on it, yours is kept in My designs and as A in Score → Compare."
+      ]
+    },
+    {
+      "id": "map",
+      "title": "Play the Map: worlds and bosses",
+      "steps": [
+        "Five worlds, from Scale basics to Big systems, each a few levels (lesson boards and readings) and then bosses: real interview questions with answer keys.",
+        "Mark a level done when you've worked through it; the world's progress fills up.",
+        "Clear a boss of a world, in an exam, to open the next one. A locked world's levels and bosses can still be opened and practised; only its boss exams wait."
+      ],
+      "try": { "label": "Open the Map", "page": "map" }
+    },
+    {
+      "id": "exams",
+      "title": "Practice and exams",
+      "steps": [
+        "Practice is everything on: hints, Fix, the flow check, the score and the answer steps. Each Check my design is saved as a practice attempt, and never clears a boss.",
+        "Start exam (on any question with a key) gives you a clean board and a timer (45 minutes, or 30, 60 or 90). Hints, Fix, the flow check, the score, the answer steps, the Library and the Map stay hidden until you submit.",
+        "Answer the numbers it asks for, build your design, and press Submit (or it submits when time runs out). The result comes first: Boss cleared, Passed or Not yet, with every check and its source.",
+        "A boss clears with a B or better, 7 in 10 checks right (close numbers count half) and every stated traffic level held.",
+        "Your attempts lists every exam and practice attempt; compare any two side by side. An exam carries on after a reload, with its board."
+      ]
+    },
+    {
+      "id": "saving",
+      "title": "Save your work",
+      "steps": [
+        "Boards save themselves as you work: each question's board, each exam's (kept apart from your practice) and the blank board, which comes back after a reload.",
+        "Lesson boards reset each time you open them. To keep changes, name the board in My designs.",
+        "My designs (in the sidebar) saves the board under a name; Ctrl/⌘+S does too. Start from lists your designs above the lessons. A design you open saves itself as you change it; rename it in the same box, or delete it with ✕ (Undo brings it back).",
+        "Export & import saves a board as a JSON file, a PNG picture or Terraform for AWS or Railway, and imports JSON or Terraform files. You can also drop a file on the board."
+      ]
+    },
+    {
+      "id": "data",
+      "title": "Your data and your devices",
+      "steps": [
+        "Your notes, rules, progress, attempts and boards are saved in this browser the moment they change, so the app works offline.",
+        "When the app can reach its server, they sync there too, so your laptop, phone and iPad stay in step. The newer change to each item wins.",
+        "Your data, in the sidebar, says whether everything is synced. Export my data downloads all of it as one file; Import puts a file back, keeping the newer of each item."
+      ]
+    },
+    {
+      "id": "ipad",
+      "title": "iPad and Apple Pencil",
+      "steps": [
+        "On an iPad the sidebar slides in from ☰, so the board keeps the screen. Held upright, lessons and questions sit along the bottom; Full screen raises them.",
+        "With an Apple Pencil, the Pencil edits: drag parts, draw cables, and draw a selection box on empty board. Once it has touched the board, fingers only pan, pinch and tap, and a palm resting on the screen while you draw is ignored.",
+        "On an iPad Pro with Pencil hover, holding the Pencil just above a part shows its ports.",
+        "Sketch (✎) draws freehand over the board, harder for thicker lines, in four colours, with an eraser. Sketches are saved with the board and undone like everything else.",
+        "Notes and answers take Scribble: write with the Pencil and iPadOS turns it into text."
+      ]
+    },
+    {
+      "id": "keys",
+      "title": "Keyboard shortcuts",
+      "steps": [
+        "Ctrl/⌘+Z undoes the last change.",
+        "Delete or Backspace removes what's selected.",
+        "Ctrl/⌘+C and Ctrl/⌘+V copy and paste a part.",
+        "Ctrl/⌘+S saves the board as one of your designs.",
+        "F fits the whole design on screen.",
+        "Esc closes a page, cancels a cable or a selection, and stops Select or Sketch.",
+        "? opens this page."
+      ]
+    }
+  ],
+  "faq": [
+    {
+      "q": "Where is my work saved?",
+      "a": "In this browser first, the moment it changes, and then on the app's server whenever it can be reached, so your other devices get it. Each question's board, each exam's board, your designs and the blank board all save themselves."
+    },
+    {
+      "q": "Will my board still be there tomorrow?",
+      "a": "Yes, unless it's a lesson board: those reset each time you open them, so name one in My designs to keep your changes. Questions reopen with the board you left, and the blank board comes back after a reload."
+    },
+    {
+      "q": "How do I carry on from my phone or iPad?",
+      "a": "Open the same address there. Your progress, notes and saved boards sync through the app's server, so they appear within about half a minute, or as soon as that device is back online."
+    },
+    {
+      "q": "Does it work offline?",
+      "a": "Yes. Everything is saved in the browser first, so you can keep building and reading; changes sync when the server can be reached again."
+    },
+    {
+      "q": "Why is a world locked?",
+      "a": "Worlds open in order: clear a boss of the world before, in an exam, to open the next. You can still open a locked world's levels and bosses to practise; only its boss exams wait."
+    },
+    {
+      "q": "What does it take to clear a boss?",
+      "a": "An exam (not practice) graded B or better, with at least 7 in 10 checks right (close numbers count half) and every traffic level the source states held by your design."
+    },
+    {
+      "q": "How is the grade worked out?",
+      "a": "Five parts of 10 points each: performance, scalability, reliability, cost and operability, judged on an average day and the worst day. An average of 8 or more is an A, 6 a B, 4 a C. Open the score to see every lost point and why."
+    },
+    {
+      "q": "Are the capacities and prices real?",
+      "a": "Prices come from Amazon's public price list (US East, on demand). Capacities are rough teaching figures, not benchmarks: they show which part runs out of room first, not how many servers to buy."
+    },
+    {
+      "q": "Why do some of my requests fail?",
+      "a": "A part asked for more than it can handle drops the extra (a red ✕), and a part that's down answers nothing. Click it and press Fix to see what to try: usually copies, a cache, or a queue for slow work."
+    },
+    {
+      "q": "What's the difference between practice and an exam?",
+      "a": "Practice keeps every aid on and never clears a boss. An exam hides hints, Fix, the flow check, the score and the answer until you submit, runs a timer, and grades you."
+    },
+    {
+      "q": "How does Check my design decide what's right?",
+      "a": "From the question's answer key: rules for the parts, paths, copies and traffic the source names, and the numbers it works out. Each rule quotes the sentence it comes from, so you can see why."
+    },
+    {
+      "q": "Where do the questions and answers come from?",
+      "a": "Only from the sources in the Library, such as the System Design Primer. Nothing is made up: answers are split into the source's own steps, and every check quotes its source."
+    },
+    {
+      "q": "Why do some questions open another website?",
+      "a": "System Design School and NeetCode don't allow their questions to be copied, so the Library links to them instead. Their answer opens on their site, behind its own link."
+    },
+    {
+      "q": "What does \"each dot stands for about 190 requests\" mean?",
+      "a": "With lots of users there are far too many requests to draw, so each dot stands for many. With very little traffic, dots come more often than requests really do, just so there's something to watch."
+    },
+    {
+      "q": "I removed something by mistake. Can I get it back?",
+      "a": "Press Ctrl/⌘+Z, or Undo on the message at the bottom. A deleted design comes back with Undo on its message too."
+    },
+    {
+      "q": "How do I start over?",
+      "a": "Blank board clears the board (Undo brings it back). To clear everything, export your data first (Your data → Export my data), then clear this site's data in your browser's settings."
+    }
+  ]
+}

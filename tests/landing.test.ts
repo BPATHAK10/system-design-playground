@@ -4,8 +4,8 @@ import { test } from 'node:test';
 import { REPO_URL } from '../src/landing/github.ts';
 
 const landing = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-// The Map, the Library and In a nutshell open over the board, not as one.
-const PAGES = ['map', 'library', 'nutshell'];
+// The Map, the Library, In a nutshell and Help open over the board, not as one.
+const PAGES = ['map', 'library', 'nutshell', 'help'];
 const linkedBoards = [...landing.matchAll(/href="app\/#([\w-]+)"/g)]
   .map(([, id]) => id)
   .filter((id) => !PAGES.includes(id));
@@ -31,6 +31,6 @@ test('the landing page credits the project it is built on', () => {
   assert.match(landing, /Built on/);
 });
 
-test('the landing page goes straight to the Map, the Library and In a nutshell', () => {
+test('the landing page goes straight to the Map, the Library, In a nutshell and Help', () => {
   for (const page of PAGES) assert.ok(landing.includes(`href="app/#${page}"`));
 });
