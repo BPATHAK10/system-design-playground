@@ -10,7 +10,7 @@ import {
 } from '../simulation/estimate.ts';
 import { formatDollars, formatMs, formatNumber } from '../simulation/format.ts';
 import type { ScoreReport } from '../simulation/score.ts';
-import { element, foldOnPressOutside } from './dom.ts';
+import { button, element, foldOnPressOutside, keepKeysIn } from './dom.ts';
 
 const VERDICT_TEXT: Record<Verdict | 'blank', string> = {
   right: '✓ Right',
@@ -66,7 +66,7 @@ export function createEstimatePanel(panel: HTMLDetailsElement): {
     const form = element('form', 'estimate-form') as HTMLFormElement;
     form.noValidate = true;
     // Typing must not reach the board's shortcuts (Delete, Ctrl+Z…).
-    form.addEventListener('keydown', (event) => event.stopPropagation());
+    keepKeysIn(form);
     const tally = { right: 0, close: 0, wrong: 0, blank: 0 };
 
     questions.forEach((question, index) => {
@@ -121,9 +121,7 @@ export function createEstimatePanel(panel: HTMLDetailsElement): {
       checked ? 'Check again' : 'Check',
     );
     check.setAttribute('type', 'submit');
-    const clear = element('button', 'secondary-button', 'Clear');
-    clear.setAttribute('type', 'button');
-    clear.addEventListener('click', () => {
+    const clear = button('Clear', 'secondary-button', () => {
       for (const question of questions) guesses.delete(`${day}:${question.id}`);
       checked = false;
       render();

@@ -42,11 +42,11 @@ const NAMED_ENTITIES: Record<string, string> = {
 
 export function decodeEntities(text: string): string {
   return text.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (entity, name) => {
-    if (name.startsWith('#x') || name.startsWith('#X')) {
-      return String.fromCodePoint(parseInt(name.slice(2), 16));
-    }
     if (name.startsWith('#')) {
-      return String.fromCodePoint(parseInt(name.slice(1), 10));
+      const hex = name[1] === 'x' || name[1] === 'X';
+      const code = parseInt(name.slice(hex ? 2 : 1), hex ? 16 : 10);
+      // Beyond Unicode: left as written rather than failing the whole page.
+      return code <= 0x10ffff ? String.fromCodePoint(code) : entity;
     }
     return NAMED_ENTITIES[name] ?? entity;
   });

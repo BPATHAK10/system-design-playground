@@ -12,9 +12,10 @@ export interface StoredItem {
 
 export type StoredItems = Record<string, StoredItem>;
 
-// Generous for notes, small enough that nobody fills a disk by accident.
-export const MAX_KEY_LENGTH = 200;
-export const MAX_VALUE_LENGTH = 100_000;
+// Generous for notes and for boards full of Pencil strokes, small enough
+// that nobody fills a disk by accident.
+const MAX_KEY_LENGTH = 200;
+export const MAX_VALUE_LENGTH = 1_000_000;
 
 /** Both sets of items, keeping the newer of each; a tie keeps `a`'s. */
 export function mergeItems(a: StoredItems, b: StoredItems): StoredItems {
@@ -26,6 +27,10 @@ export function mergeItems(a: StoredItems, b: StoredItems): StoredItems {
   }
   return merged;
 }
+
+/** Whether an item is small enough for the API to take. */
+export const fitsOnServer = (item: StoredItem) =>
+  JSON.stringify(item.value).length <= MAX_VALUE_LENGTH;
 
 /** The items in `next` that are new or newer than in `before`. */
 export function changedSince(
@@ -39,20 +44,27 @@ export function changedSince(
   );
 }
 
-/** Items from outside (a request, an imported file), or null if malformed. */
-export function readItems(input: unknown): StoredItems | null {
+/**
+ * Items from outside (a request, storage, an imported file), or null if it
+ * isn't a set of items at all. A single bad item is left out, never the
+ * rest: one oversized board mustn't cost everything else.
+ */
+export function readItems(
+  input: unknown,
+  maxValueLength = MAX_VALUE_LENGTH,
+): StoredItems | null {
   if (typeof input !== 'object' || input === null || Array.isArray(input)) {
     return null;
   }
   const items: StoredItems = {};
   for (const [key, item] of Object.entries(input)) {
-    if (key.length === 0 || key.length > MAX_KEY_LENGTH) return null;
-    if (typeof item !== 'object' || item === null) return null;
+    if (key.length === 0 || key.length > MAX_KEY_LENGTH) continue;
+    // Would set the object's prototype rather than add an item.
+    if (key === '__proto__') continue;
+    if (typeof item !== 'object' || item === null) continue;
     const { value, updatedAt } = item as Partial<StoredItem>;
-    if (typeof updatedAt !== 'number' || !Number.isFinite(updatedAt)) {
-      return null;
-    }
-    if (JSON.stringify(value ?? null).length > MAX_VALUE_LENGTH) return null;
+    if (typeof updatedAt !== 'number' || !Number.isFinite(updatedAt)) continue;
+    if (JSON.stringify(value ?? null).length > maxValueLength) continue;
     items[key] = { value: value ?? null, updatedAt };
   }
   return items;

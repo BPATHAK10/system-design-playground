@@ -9,7 +9,26 @@ const root = dirname(fileURLToPath(import.meta.url));
 const api = process.env.API_URL;
 
 export default defineConfig({
-  server: api ? { proxy: { '/api': api } } : {},
+  // The Host header stays the page's own, so the API knows requests come
+  // from this site (the shorthand form would rewrite it).
+  server: {
+    ...(api ? { proxy: { '/api': { target: api } } } : {}),
+    // Never served, even with the dev server open to the Wi-Fi: secrets,
+    // the API's database and its backups, and your own files here.
+    fs: {
+      deny: [
+        '.env',
+        '.env.*',
+        '*.{crt,pem,key}',
+        '**/.git/**',
+        'data/**',
+        'backups/**',
+        '**/*.sqlite*',
+        '*.tf',
+        'system-design-data-*.json',
+      ],
+    },
+  },
   build: {
     rollupOptions: {
       input: {

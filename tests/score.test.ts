@@ -37,6 +37,19 @@ test('one server is a single point of failure', () => {
   assert.match(deductions[0].reason, /fails/);
 });
 
+test('a small design keeps the lost points but says one of each is a fine start', () => {
+  const small = scoreOf({ users: 'client', app: 'app-server' }, ['users>app']);
+  assert.equal(dimension(small, 'reliability').score, 7);
+  assert.match(dimension(small, 'reliability').note!, /fine way to start/);
+
+  const big = scoreOf(
+    { users: 'client', app: 'app-server' },
+    ['users>app'],
+    100,
+  );
+  assert.equal(dimension(big, 'reliability').note, undefined);
+});
+
 test('two servers behind a load balancer survive one failing', () => {
   const report = scoreOf(
     { users: 'client', lb: 'load-balancer', a: 'app-server', b: 'app-server' },

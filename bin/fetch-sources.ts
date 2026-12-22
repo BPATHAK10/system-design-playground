@@ -13,7 +13,7 @@
 // NeetCode (its terms forbid displaying or adapting its material); the app
 // links to them instead. Figures and guides already saved are skipped.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type {
   LibraryItem,
@@ -53,12 +53,26 @@ async function download(
 const text = (url: string, pauseMs?: number) =>
   download(url, { pauseMs }).then((response) => response.text());
 
+/**
+ * Writes a file, only ever inside the two reading folders: names come from
+ * the sites fetched, and a "../" in one mustn't reach anywhere else.
+ */
 function save(path: string, data: string | Uint8Array): void {
-  mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, data);
+  const full = resolve(path);
+  if (
+    ![PUBLIC, PRIVATE].some((folder) => full.startsWith(resolve(folder) + sep))
+  ) {
+    throw new Error(`Refusing to write outside the reading folders: ${path}`);
+  }
+  mkdirSync(dirname(full), { recursive: true });
+  writeFileSync(full, data);
 }
 
 const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
+
+// Picture files only. An SVG can carry script, but a picture tag never runs
+// it, and opened on its own the web server's sandbox policy stops it.
+const IMAGE_FILE = /\.(png|jpe?g|gif|webp|avif|svg)$/i;
 
 /** Where a figure is saved: images/<reading>/<its own file name>. */
 function imagePath(slug: string, url: string): string {
@@ -80,8 +94,19 @@ async function keep(
   for (const image of images) {
     const path = `${folder}${dirname(file)}/${image.to}`;
     if (existsSync(path)) continue;
-    const bytes = await (await download(image.from)).arrayBuffer();
-    save(path, new Uint8Array(bytes));
+    // Only pictures: a "figure" that's a page or a script would be served
+    // from this site's own address, where its code could run.
+    if (!IMAGE_FILE.test(image.to)) {
+      console.log(`  Skipped ${image.from}: not a picture file`);
+      continue;
+    }
+    const response = await download(image.from);
+    const type = response.headers.get('content-type') ?? '';
+    if (!type.startsWith('image/')) {
+      console.log(`  Skipped ${image.from}: served as ${type || 'nothing'}`);
+      continue;
+    }
+    save(path, new Uint8Array(await response.arrayBuffer()));
   }
   save(`${folder}${file}`, json(reading));
   console.log(

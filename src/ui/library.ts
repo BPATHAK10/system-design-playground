@@ -13,7 +13,7 @@ import {
   type ShelvedItem,
 } from '../content/library.ts';
 import { WORLDS } from '../model/progress.ts';
-import { element } from './dom.ts';
+import { button, element, keepKeysIn } from './dom.ts';
 
 // Long shelves (hundreds of short guides) start folded.
 const FOLD_OVER = 40;
@@ -118,10 +118,9 @@ export function renderLibrary(
 
   function row(entry: LibraryEntry): HTMLElement {
     const item = element('li', 'library-row');
+    item.dataset.entry = entry.id;
     if (justHidden?.id === entry.id) {
-      const undo = element('button', 'library-undo', 'Undo');
-      undo.setAttribute('type', 'button');
-      undo.addEventListener('click', () => {
+      const undo = button('Undo', 'library-undo', () => {
         actions.setHidden(entry.id, false);
         justHidden = null;
         showList();
@@ -134,16 +133,16 @@ export function renderLibrary(
     }
     const done = actions.isDone(entry.id);
     const hidden = actions.isHidden(entry.id);
-    const button = element('button', 'library-entry');
-    button.setAttribute('type', 'button');
-    button.append(element('span', 'library-entry-title', entry.title));
+    const entryButton = element('button', 'library-entry');
+    entryButton.setAttribute('type', 'button');
+    entryButton.append(element('span', 'library-entry-title', entry.title));
     const tags = [
       KIND_TAGS[entry.kind],
       entry.world ? `World ${entry.world}` : '',
       done ? '✓ Done' : '',
     ].filter(Boolean);
     for (const tag of tags) {
-      button.append(
+      entryButton.append(
         element(
           'span',
           `library-tag${tag.startsWith('✓') ? ' done' : ''}`,
@@ -153,38 +152,48 @@ export function renderLibrary(
     }
     const like = alike.get(entry.id);
     if (filters.status === 'look-alikes' && like) {
-      button.append(
+      entryButton.append(
         element('span', 'library-like', `Like: ${like.join(' · ')}`),
       );
     }
-    button.addEventListener('click', () => open(entry));
-    item.append(
-      button,
-      iconButton(
-        '✓',
-        done ? 'Done: mark as not done' : 'Mark as done',
-        () => {
-          actions.setDone(entry.id, !done);
-          showList();
-        },
-        done,
-      ),
-      hidden
-        ? iconButton('Show', 'Show it in the Library again', () => {
-            actions.setHidden(entry.id, false);
-            showList();
-          })
-        : iconButton('Hide', 'Hide it from the Library', () => {
-            actions.setHidden(entry.id, true);
-            justHidden = entry;
-            showList();
-          }),
+    entryButton.addEventListener('click', () => open(entry));
+    const doneButton = iconButton(
+      '✓',
+      done ? 'Done: mark as not done' : 'Mark as done',
+      () => {
+        actions.setDone(entry.id, !done);
+        showListKeepingFocus(entry.id, 'done');
+      },
+      done,
     );
+    doneButton.dataset.mark = 'done';
+    const hideButton = hidden
+      ? iconButton('Show', 'Show it in the Library again', () => {
+          actions.setHidden(entry.id, false);
+          showListKeepingFocus(entry.id, 'hide');
+        })
+      : iconButton('Hide', 'Hide it from the Library', () => {
+          actions.setHidden(entry.id, true);
+          justHidden = entry;
+          showListKeepingFocus(entry.id, 'hide');
+        });
+    hideButton.dataset.mark = 'hide';
+    item.append(entryButton, doneButton, hideButton);
     return item;
   }
 
   const list = element('div', 'library-shelves');
   const summary = element('p', 'library-meta library-count');
+
+  /** Redraws the list with focus back on the mark just pressed. */
+  function showListKeepingFocus(id: string, mark: 'done' | 'hide'): void {
+    showList();
+    list
+      .querySelector<HTMLElement>(
+        `[data-entry="${CSS.escape(id)}"] [data-mark="${mark}"]`,
+      )
+      ?.focus();
+  }
 
   function showList(): void {
     const marks = {
@@ -258,7 +267,7 @@ export function renderLibrary(
   text.setAttribute('aria-label', 'Search the library');
   text.value = filters.text;
   // Typing must not reach the board's shortcuts.
-  text.addEventListener('keydown', (event) => event.stopPropagation());
+  keepKeysIn(text);
   text.addEventListener('input', () => update({ text: text.value.trim() }));
 
   const distinct = (values: string[]) => [...new Set(values)].filter(Boolean);
@@ -324,31 +333,19 @@ export function renderLibrary(
       (world) => update({ world }),
     ),
   );
-  const clear = element('button', 'secondary-button library-clear', 'Clear');
-  clear.setAttribute('type', 'button');
-  clear.addEventListener('click', () => {
+  const clear = button('Clear', 'secondary-button library-clear', () => {
     filters = { ...NO_FILTERS };
     renderLibrary(container, shelves, actions);
   });
   bar.append(clear);
 
-  const personal = shelves.some((shelf) => shelf.personal);
   container.replaceChildren(
     element('h1', 'nutshell-title', 'Library'),
     element(
       'p',
       'drawer-lede',
-      'Questions and readings from the sources you chose. A reading opens full page; a question opens beside an empty board and keeps its answer hidden until you reveal it, one step at a time.',
+      'Questions and readings from your sources. Readings open full page; questions open beside their own board, with the answer revealed a step at a time.',
     ),
-    ...(personal
-      ? []
-      : [
-          element(
-            'p',
-            'library-meta',
-            'Personal copies (ByteByteGo, Karan Pratap Singh, System Design 101) appear here after npm run fetch-sources.',
-          ),
-        ]),
     text,
     bar,
     summary,

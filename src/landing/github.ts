@@ -1,4 +1,4 @@
-export const REPO = 'JoaoGeraldes/system-design-playground';
+const REPO = 'JoaoGeraldes/system-design-playground';
 export const REPO_URL = `https://github.com/${REPO}`;
 const API = `https://api.github.com/repos/${REPO}`;
 

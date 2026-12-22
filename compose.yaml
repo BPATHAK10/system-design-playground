@@ -1,0 +1,101 @@
+# Production on a home server: the site, its API and a Cloudflare Tunnel,
+# with no ports opened. Settings come from .env (make setup makes it).
+#   make deploy        build, start and wait until healthy (make help: the rest)
+# Development has its own file: docker compose -f compose.dev.yaml up
+name: system-design
+
+# What every service shares: restart after a crash or reboot, a filesystem
+# they can't change, no extra privileges, and logs capped at 3 MB each.
+x-service: &service
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  # A runaway (or hijacked) process can't fork the server to a halt.
+  pids_limit: 100
+  logging:
+    driver: json-file
+    options:
+      max-size: 1m
+      max-file: '3'
+
+services:
+  web:
+    <<: *service
+    build:
+      context: .
+      target: web
+    image: system-design-web
+    tmpfs:
+      - /tmp:size=8m
+    networks: [front, back]
+    volumes:
+      # Your copies of copyrighted pages: never in an image, and only
+      # handed to the owner (see deploy/nginx.conf).
+      - ./public/private-content:/srv/private-content:ro
+    depends_on:
+      - api
+    mem_limit: 32m
+    healthcheck:
+      test: wget -q -O /dev/null http://127.0.0.1:8080/
+      interval: 1m
+      timeout: 5s
+      start_period: 10s
+      start_interval: 2s
+
+  api:
+    <<: *service
+    build:
+      context: .
+      target: api
+    image: system-design-api
+    # Passes `docker compose stop` on to Node, which closes the database.
+    init: true
+    # Room for SQLite's temporary files, the rest of the disk being read-only.
+    tmpfs:
+      - /tmp:size=16m
+    environment:
+      # Whose account takes the data kept before accounts, and who gets
+      # the personal readings: the email you sign in to Cloudflare with.
+      OWNER_EMAIL: ${OWNER_EMAIL:-}
+      # With both set, every request must carry Cloudflare Access's signed
+      # token: nothing that bypasses Access gets in (see the README).
+      CF_ACCESS_TEAM_DOMAIN: ${CF_ACCESS_TEAM_DOMAIN:-}
+      CF_ACCESS_AUD: ${CF_ACCESS_AUD:-}
+    # Only the web server reaches it; it reaches out only for Cloudflare's
+    # keys.
+    networks: [back]
+    volumes:
+      # Everyone's accounts and data. Kept by `make down`; `make backup`
+      # copies it to backups/.
+      - data:/data
+    mem_limit: 160m
+    healthcheck:
+      test: wget -q -O /dev/null http://127.0.0.1:8787/api/health
+      interval: 1m
+      timeout: 5s
+      start_period: 10s
+      start_interval: 2s
+
+  # The way in from the internet: an outbound connection to Cloudflare, so
+  # nothing listens on the server. Started when .env has
+  # COMPOSE_PROFILES=tunnel; leave that out to use a tunnel you already run.
+  tunnel:
+    <<: *service
+    image: cloudflare/cloudflared:latest
+    profiles: [tunnel]
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    # Reaches the web server, never the API.
+    networks: [front]
+    depends_on:
+      - web
+    mem_limit: 128m
+
+networks:
+  front:
+  back:
+
+volumes:
+  data:

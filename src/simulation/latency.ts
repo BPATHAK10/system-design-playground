@@ -85,7 +85,8 @@ export function computeLatency(
   load: LoadReport,
   scenario: Scenario = AVERAGE_DAY,
 ): Map<string, PathLatency> {
-  const { clients, forward } = requestRoutes(design);
+  // Parts taken down answer nothing, so routes skip them as the load does.
+  const { clients, forward } = requestRoutes(design, scenario.down);
   const routes = new Map<string, LatencyStep[]>();
 
   function slowest(candidates: LatencyStep[][]): LatencyStep[] {

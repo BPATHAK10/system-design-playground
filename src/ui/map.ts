@@ -1,5 +1,5 @@
 import type { LevelRef, World, WorldState } from '../model/progress.ts';
-import { element } from './dom.ts';
+import { button, element } from './dom.ts';
 
 export interface MapLevel {
   ref: LevelRef;
@@ -85,7 +85,7 @@ export function renderMap(
         element(
           'p',
           'map-lock',
-          `🔒 Clear a boss of World ${i} to open this world's boss exams. Its levels and bosses are open to look around and practise.`,
+          `🔒 Clear a boss of World ${i} to unlock this world's boss exams. You can still practise here.`,
         ),
       );
     }
@@ -130,18 +130,16 @@ export function renderMap(
     element(
       'p',
       'drawer-lede',
-      'Five worlds, each a few levels and then bosses: real interview questions that use what the levels teach. Mark a level done when you have worked through it.',
+      'Five worlds of levels, each ending in bosses: real interview questions. Mark levels done as you go.',
     ),
     ...cards,
   );
   if (caseStudies) {
-    const shelf = element(
-      'button',
-      'secondary-button map-cases',
+    const shelf = button(
       'Case studies: real systems and engineering blogs',
+      'secondary-button map-cases',
+      caseStudies,
     );
-    shelf.setAttribute('type', 'button');
-    shelf.addEventListener('click', caseStudies);
     container.append(shelf);
   }
 }

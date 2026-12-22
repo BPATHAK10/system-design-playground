@@ -111,6 +111,8 @@ export interface Scene {
   traffic: Dot[] | null;
   /** Components picked together, to delete or move as one. */
   picked: ReadonlySet<string>;
+  /** The part of the board not covered by the drawer, for the empty hint. */
+  visible?: { width: number; height: number };
   /** The box being dragged out to pick components. */
   marquee: { x: number; y: number; width: number; height: number } | null;
 }
@@ -181,9 +183,11 @@ export function render(
   for (const stroke of scene.design.sketches) drawStroke(ctx, stroke);
   if (scene.marquee) drawMarquee(ctx, scene.marquee, camera.scale);
 
-  if (scene.design.nodes.length === 0) {
+  // Only on a board with nothing at all: groups and sketches are a start.
+  const { nodes, groups, sketches } = scene.design;
+  if (nodes.length + groups.length + sketches.length === 0) {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
-    drawEmptyState(ctx, size);
+    drawEmptyState(ctx, scene.visible ?? size);
   }
 }
 
@@ -312,7 +316,9 @@ function drawStroke(ctx: CanvasRenderingContext2D, stroke: Stroke): void {
   ctx.fillStyle = color;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  if (count === 1 || (count === 2 && points[0] === points[3])) {
+  // A tap, or two samples at the same spot.
+  const samePlace = points[0] === points[3] && points[1] === points[4];
+  if (count === 1 || (count === 2 && samePlace)) {
     const dot = at(0);
     ctx.beginPath();
     ctx.arc(dot.x, dot.y, dot.weight, 0, Math.PI * 2);

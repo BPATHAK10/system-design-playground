@@ -20,7 +20,7 @@ export interface NutshellSection {
   map?: NutshellSignal[];
 }
 
-export const NUTSHELL: {
+const NUTSHELL: {
   title: string;
   lede: string;
   sections: NutshellSection[];

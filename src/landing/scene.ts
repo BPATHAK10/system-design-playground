@@ -338,7 +338,9 @@ export function playScene(
     // Requests: spawned at the beat's pace, moved on, finished ones dropped.
     if (!still) {
       const pace = stage === 0 ? 1.2 : 5;
-      owed += pace * Math.max(0, seconds - last);
+      // A long gap (the tab hidden, the scene scrolled away) owes nothing:
+      // otherwise its requests would all burst out at once on return.
+      owed += pace * Math.min(0.1, Math.max(0, seconds - last));
       while (owed >= 1) {
         owed -= 1;
         requests.push(planRequest(stage, seconds));

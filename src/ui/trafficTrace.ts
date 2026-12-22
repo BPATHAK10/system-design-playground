@@ -1,13 +1,9 @@
 import { formatMs } from '../simulation/format.ts';
 import type { Trip, TripReport } from '../simulation/requests.ts';
-import { element } from './dom.ts';
+import { button, element } from './dom.ts';
 
-function button(text: string, onClick: () => void): HTMLElement {
-  const b = element('button', 'secondary-button', text);
-  b.setAttribute('type', 'button');
-  b.addEventListener('click', onClick);
-  return b;
-}
+const secondary = (text: string, onClick: () => void) =>
+  button(text, 'secondary-button', onClick);
 
 /** While the followed request is still on its way. */
 export function renderWaiting(
@@ -16,7 +12,7 @@ export function renderWaiting(
   onStop: () => void,
 ): void {
   const actions = element('div', 'trace-actions');
-  actions.append(button('Stop', onStop));
+  actions.append(secondary('Stop', onStop));
   container.replaceChildren(
     element('h3', '', `Following a request from ${from}…`),
     element(
@@ -102,15 +98,18 @@ export function renderTrace(
     );
   }
   notes.push(
-    `Each line: the network hop to reach it (${formatMs(0.5)}, none from the user's device) plus its average time at its load.`,
+    `Each line: the ${formatMs(0.5)} network hop plus its time at its load (the hop from the user's device isn't counted).`,
   );
   if (p50Ms !== null && p99Ms !== null) {
     notes.push(
-      `Score, for the slowest kind of request: half take under ${formatMs(p50Ms)}, 1 in 100 over ${formatMs(p99Ms)}.`,
+      `Score's slowest request: p50 ${formatMs(p50Ms)}, p99 ${formatMs(p99Ms)}.`,
     );
   }
   const actions = element('div', 'trace-actions');
-  actions.append(button('Follow another', onAnother), button('Stop', onStop));
+  actions.append(
+    secondary('Follow another', onAnother),
+    secondary('Stop', onStop),
+  );
   container.replaceChildren(
     element(
       'h3',

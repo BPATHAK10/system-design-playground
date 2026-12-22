@@ -30,7 +30,7 @@ export const COPY_LEVELS = [
 ] as const;
 
 /** Clients that were never set behave like a local business. */
-export const DEFAULT_USERS = 1_000;
+const DEFAULT_USERS = 1_000;
 
 // A few visits a day, a few pages each, each page a few requests.
 export const REQUESTS_PER_USER_PER_DAY = 50;
@@ -132,6 +132,19 @@ export interface LoadReport {
 export function usersOf(node: DesignNode): number {
   return node.users ?? DEFAULT_USERS;
 }
+
+/** Daily users of all a design's clients together. */
+export function dailyUsers(design: Design): number {
+  return design.nodes
+    .filter((node) => node.kind === 'client')
+    .reduce((sum, node) => sum + usersOf(node), 0);
+}
+
+/**
+ * Below this many daily users, one of each part is a fine way to start
+ * (as the first lesson says): a missing copy is about outages, not traffic.
+ */
+export const SMALL_SCALE = 100_000;
 
 /** Requests a second a client sends: what its users add up to. */
 export function requestsFrom(
@@ -456,7 +469,7 @@ function share(
  * Among the databases a component uses, the replicas (copied to by another
  * of them) and the primaries that copy to them.
  */
-function primariesAndReplicas(
+export function primariesAndReplicas(
   design: Design,
   targets: string[],
 ): { primaries: string[]; replicas: string[] } {

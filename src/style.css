@@ -119,6 +119,14 @@ body {
   text-decoration: underline;
 }
 
+/* A long email shortens rather than push the row wider. */
+#account-open {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .project-link {
   align-self: flex-start;
   color: var(--muted);
@@ -244,10 +252,19 @@ select {
   scroll-padding-top: 60px;
 }
 
-/* With the drawer open the board is narrower: its buttons show icons only. */
+/*
+ * With the drawer open the board is narrower: its buttons show icons only,
+ * unless the board is wide enough to keep their labels beside the drawer.
+ */
+.board {
+  container: board / inline-size;
+}
+
 @media (min-width: 721px) {
-  .board:has(.drawer:not([hidden])) .board-actions .wide-only {
-    display: none;
+  @container board (max-width: 1240px) {
+    .board:has(.drawer:not([hidden])) .board-actions .wide-only {
+      display: none;
+    }
   }
 }
 
@@ -787,7 +804,17 @@ kbd {
   display: inline;
 }
 
-.board-button[aria-pressed='true'] {
+/* Phones fold Select and Sketch into a … menu; elsewhere they're in the row. */
+.more-actions {
+  display: contents;
+}
+
+.more-toggle {
+  display: none;
+}
+
+.board-button[aria-pressed='true'],
+.board-actions:has(.more-actions [aria-pressed='true']) .more-toggle {
   border-color: var(--accent-border);
   background: var(--accent-fill);
   color: var(--accent);
@@ -1639,6 +1666,39 @@ kbd {
   .wide-only,
   .shortcuts {
     display: none;
+  }
+
+  .more-toggle {
+    display: inline-flex;
+    font-size: 18px;
+  }
+
+  .more-actions {
+    position: absolute;
+    top: calc(100% + 8px);
+    right: 0;
+    z-index: 5;
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+    padding: 6px;
+    border: 1px solid var(--border-control);
+    border-radius: 12px;
+    background: var(--panel);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+  }
+
+  .board-actions.more-open .more-actions {
+    display: flex;
+  }
+
+  /* In the menu there's room to say what each one is. */
+  .more-actions .wide-only {
+    display: inline;
+  }
+
+  .more-actions .board-button {
+    box-shadow: none;
   }
 
   .traffic-panel {
@@ -2992,6 +3052,8 @@ kbd {
 }
 
 .help-contents-link {
+  /* Inline, so a wrapped title keeps its number on the first line. */
+  display: inline;
   padding: 0;
   border: 0;
   background: none;
@@ -3039,4 +3101,95 @@ kbd {
 .help-question p {
   margin: 0 0 14px;
   color: var(--text);
+}
+
+/* The account page: short forms, one column. */
+.account-heading {
+  margin: var(--space-before-heading) 0 var(--space-after-heading);
+  color: var(--heading);
+  font-size: 22px;
+}
+
+.account-form {
+  display: grid;
+  gap: 14px;
+  max-width: 420px;
+}
+
+.account-field {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: var(--text-ui);
+}
+
+.account-field input {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--border-control);
+  border-radius: 8px;
+  background: var(--surface-node);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-ui);
+}
+
+.account-submit {
+  justify-self: start;
+  min-height: 44px;
+  padding: 8px 18px;
+}
+
+.account-error {
+  margin: 0;
+  color: var(--status-over);
+  font-size: var(--text-ui);
+}
+
+.account-error[hidden],
+.account-done[hidden] {
+  display: none;
+}
+
+.account-done {
+  color: var(--status-fine);
+  font-size: var(--text-ui);
+}
+
+.account-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 20px;
+}
+
+.account-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--text-ui);
+  cursor: pointer;
+}
+
+.account-link:hover {
+  text-decoration: underline;
+}
+
+/* Shown once: big, spaced and easy to copy exactly. */
+.account-code {
+  display: inline-block;
+  margin: 8px 0 16px;
+  padding: 14px 20px;
+  border: 1px dashed var(--accent-border);
+  border-radius: 10px;
+  font-family: var(--font-mono);
+  font-size: 24px;
+  letter-spacing: 0.08em;
+  user-select: all;
+}
+
+.account-sign-out {
+  width: auto;
 }

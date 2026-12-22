@@ -33,7 +33,7 @@ export function usualWiring(templates: Template[]): Wiring {
 const UNWIRED_FROM = ['app-server', 'worker'];
 
 /** How busy the answer's parts may get at the stated traffic. */
-export const SIZED_TO = 0.6;
+const SIZED_TO = 0.6;
 const SIZING_PASSES = 8;
 
 export interface AnswerBoardNotes {

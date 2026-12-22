@@ -1,6 +1,6 @@
 import { findKind } from '../content/components.ts';
 import type { DesignNode } from '../model/design.ts';
-import { element, section } from './dom.ts';
+import { button, element, section } from './dom.ts';
 import { fixesFor, type Fix } from '../simulation/fixes.ts';
 import {
   BUSY_AT,
@@ -77,8 +77,9 @@ export function renderClientFix(
   if (weakest && health !== 'fast') {
     const name = weakest.label ?? findKind(weakest.kind).label;
     const state = (weakestLoad?.ratio ?? 0) > 1 ? 'too busy' : 'busy';
-    const showMe = element('button', 'fix-action', `Show me the ${name}`);
-    showMe.addEventListener('click', () => actions.showMe(weakest.id));
+    const showMe = button(`Show me the ${name}`, 'fix-action', () =>
+      actions.showMe(weakest.id),
+    );
     children.push(
       section('What holds them back', [
         element('p', '', `The weakest link is the ${name}: it's ${state}.`),
@@ -105,9 +106,7 @@ function fixList(fixes: Fix[], actions: FixCardActions): HTMLElement {
     const item = element('li');
     item.append(element('strong', '', fix.title), element('p', '', fix.why));
     if (fix.action === 'add-copy') {
-      const button = element('button', 'fix-action', 'Add a copy');
-      button.addEventListener('click', () => actions.addCopy());
-      item.append(button);
+      item.append(button('Add a copy', 'fix-action', () => actions.addCopy()));
     }
     const boardName = fix.board && actions.boardName(fix.board);
     if (fix.board && boardName) {

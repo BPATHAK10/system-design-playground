@@ -18,13 +18,8 @@ import {
 import { rectBetween, type Point } from './model/geometry.ts';
 import { UndoHistory } from './model/history.ts';
 import { tidyUp } from './model/layout.ts';
-import {
-  toTerraform,
-  TERRAFORM_TARGETS,
-  type TerraformTarget,
-} from './model/terraform.ts';
-import { parseTerraform } from './model/terraformImport.ts';
 import { boardToPng } from './board/exportImage.ts';
+import { setUpFiles } from './app/files.ts';
 import { createFlowPanel } from './ui/flowPanel.ts';
 import { createScorePanel } from './ui/scorePanel.ts';
 import { createEstimatePanel } from './ui/estimatePanel.ts';
@@ -70,6 +65,12 @@ import { buildAnswerBoard, usualWiring } from './simulation/answerBoard.ts';
 import { checkSection } from './ui/checkPanel.ts';
 import { renderMap, type MapTarget } from './ui/map.ts';
 import {
+  hideToast,
+  onToastUndo,
+  showToast,
+  toastShowing,
+} from './app/toast.ts';
+import {
   attemptsSection,
   createExamBar,
   examQuestions,
@@ -88,14 +89,18 @@ import {
   type LevelRef,
 } from './model/progress.ts';
 import {
-  exportData,
-  importData,
   itemsWithPrefix,
   readItem,
   startSyncing,
   syncState,
   watch,
   writeItem,
+  changePassword,
+  currentAccount,
+  recoverAccount,
+  signIn,
+  signOut,
+  signUp,
 } from './ui/userStore.ts';
 import type { AnswerKey } from './simulation/answerKey.ts';
 import {
@@ -111,6 +116,7 @@ import {
 } from './content/library.ts';
 import { renderNutshell } from './ui/nutshell.ts';
 import { renderHelp, type HelpTry } from './ui/help.ts';
+import { renderAccount } from './ui/account.ts';
 import { DRAG_FORMAT, renderPalette } from './ui/palette.ts';
 import {
   GROUP_CORNER_RADIUS,
@@ -123,12 +129,7 @@ import { createRope, reverseRope, stepRope } from './model/rope.ts';
 import settings from './content/settings.json' with { type: 'json' };
 import { findSnapTarget, portAt } from './board/snap.ts';
 import { SECTIONS, type TemplateSection } from './content/templateLibrary.ts';
-import {
-  loadTemplate,
-  parseBoard,
-  toTemplate,
-  type Template,
-} from './model/templates.ts';
+import { loadTemplate, toTemplate, type Template } from './model/templates.ts';
 import {
   boardText,
   designKey,
@@ -188,12 +189,6 @@ const drawer = document.querySelector<HTMLElement>('#drawer')!;
 const drawerContent = document.querySelector<HTMLElement>('#drawer-content')!;
 const drawerCloseButton = document.querySelector<HTMLElement>('#drawer-close')!;
 const lessonOpenButton = document.querySelector<HTMLElement>('#lesson-open')!;
-const terraformButton =
-  document.querySelector<HTMLElement>('#export-terraform')!;
-const terraformTarget =
-  document.querySelector<HTMLSelectElement>('#terraform-target')!;
-const exportPngButton = document.querySelector<HTMLElement>('#export-png')!;
-const copyJsonButton = document.querySelector<HTMLElement>('#copy-json')!;
 const flowToggle = document.querySelector<HTMLInputElement>('#flow-toggle')!;
 const worstToggle = document.querySelector<HTMLInputElement>('#worst-toggle')!;
 const legendWorst = document.querySelector<HTMLElement>('#legend-worst')!;
@@ -225,7 +220,6 @@ const pickedBar = document.querySelector<HTMLElement>('#picked-bar')!;
 const pickedCount = document.querySelector<HTMLElement>('#picked-count')!;
 const backToNutshellButton =
   document.querySelector<HTMLElement>('#back-to-nutshell')!;
-const toast = document.querySelector<HTMLElement>('#toast')!;
 const shortcuts = document.querySelector<HTMLDetailsElement>('#shortcuts')!;
 const trafficPanel = document.querySelector<HTMLElement>('#traffic-panel')!;
 const trafficPlay = document.querySelector<HTMLElement>('#traffic-play')!;
@@ -281,21 +275,13 @@ const libraryCloseButton =
   document.querySelector<HTMLElement>('#library-close')!;
 const reader = document.querySelector<HTMLElement>('#reader')!;
 const help = document.querySelector<HTMLElement>('#help')!;
+const accountPage = document.querySelector<HTMLElement>('#account')!;
+const accountContent = document.querySelector<HTMLElement>('#account-content')!;
+const accountOpenButton = document.querySelector<HTMLElement>('#account-open')!;
 const helpContent = document.querySelector<HTMLElement>('#help-content')!;
 const readerContent = document.querySelector<HTMLElement>('#reader-content')!;
 const readerCloseButton = document.querySelector<HTMLElement>('#reader-close')!;
-const toastMessage = document.querySelector<HTMLElement>('#toast-message')!;
-const toastAction = document.querySelector<HTMLElement>('#toast-action')!;
-const boardElement = document.querySelector<HTMLElement>('.board')!;
-const dropZone = document.querySelector<HTMLElement>('#drop-zone')!;
-const exportButton = document.querySelector<HTMLElement>('#export-board')!;
-const importButton = document.querySelector<HTMLElement>('#import-board')!;
-const importInput = document.querySelector<HTMLInputElement>('#import-file')!;
 const dataStatus = document.querySelector<HTMLElement>('#data-status')!;
-const exportDataButton = document.querySelector<HTMLElement>('#export-data')!;
-const importDataButton = document.querySelector<HTMLElement>('#import-data')!;
-const importDataInput =
-  document.querySelector<HTMLInputElement>('#import-data-file')!;
 const cableToolbarElement =
   document.querySelector<HTMLElement>('#cable-toolbar')!;
 
@@ -317,8 +303,6 @@ const WHEEL_ABOVE_STATUS = 30;
 // Each tap on a zoom button zooms this much.
 const ZOOM_STEP = 1.25;
 // How long a message stays; errors stay longer, so they can be read.
-const TOAST_MS = 6000;
-const ERROR_TOAST_MS = 10000;
 // Holding still on a cable this long (touch screens) opens its label field.
 const LONG_PRESS_MS = 500;
 // Pointer travel (screen pixels) that turns a press into a drag.
@@ -440,19 +424,15 @@ let copied: {
   kind: string;
   label?: string;
   users?: number;
+  copies?: number;
   x: number;
   y: number;
 } | null = null;
 let longPress: { timer: number; start: Point } | null = null;
-let toastTimer = 0;
 // The client whose "How many users?" picker is open.
 let usersPickerFor: string | null = null;
 // The component whose copies are being chosen, while that picker is open.
 let copiesPickerFor: string | null = null;
-// Whether the message's button undoes (or just dismisses the message).
-let toastUndoes = false;
-// What Undo on the toast does, when it isn't undoing the board.
-let toastUndoAction: (() => void) | null = null;
 // While on, pressing the board draws a new group instead.
 let groupMode = false;
 // Where the pointer last pressed on the board (world units), so a wheel
@@ -539,6 +519,26 @@ function setSketchMode(on: boolean): void {
   showSketchTools();
 }
 sketchButton.addEventListener('click', () => setSketchMode(!sketchMode));
+
+// Phones only: Select and Sketch sit in a … menu, closed once one is picked.
+const boardActions = document.querySelector<HTMLElement>('.board-actions')!;
+const moreToggle = document.querySelector<HTMLElement>('#more-toggle')!;
+function setMoreOpen(open: boolean): void {
+  boardActions.classList.toggle('more-open', open);
+  moreToggle.ariaExpanded = String(open);
+}
+moreToggle.addEventListener('click', () =>
+  setMoreOpen(!boardActions.classList.contains('more-open')),
+);
+document
+  .querySelector('#more-actions')!
+  .addEventListener('click', () => setMoreOpen(false));
+document.addEventListener('pointerdown', (event) => {
+  if (!boardActions.contains(event.target as Node)) setMoreOpen(false);
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') setMoreOpen(false);
+});
 
 function showSketchTools(): void {
   for (const button of sketchBar.querySelectorAll<HTMLElement>(
@@ -731,9 +731,11 @@ window.addEventListener('popstate', () => {
     return;
   }
   setNutshellOpen(false);
+  if (examNow() && ['map', 'library'].includes(hash)) return;
   if (hash === 'map') return setMapOpen(true);
   if (hash === 'library') return setLibraryOpen(true);
   if (hash === 'help') return setHelpOpen(true);
+  if (hash === 'account') return setAccountOpen(true);
   // Questions and designs keep their own boards.
   if (hash.startsWith('design:')) {
     const id = hash.slice('design:'.length);
@@ -761,7 +763,7 @@ function ownerKey(): string | null {
 /** Saves the board for whoever it belongs to, if it changed. */
 function autosave(): void {
   const key = ownerKey();
-  if (!key) return;
+  if (!key || signingOut) return;
   const board = toTemplate(design);
   const text = boardText(board);
   if (text === savedText) return;
@@ -769,9 +771,20 @@ function autosave(): void {
   const savedAt = Date.now();
   if (owner.type === 'design') {
     const kept = readItem<SavedDesign>(key);
-    // Deleted on another device: the board goes back to being a scratch.
-    if (!kept) return takeBoard({ type: 'scratch' });
-    writeItem(key, { ...kept, board, savedAt } satisfies SavedDesign);
+    // Deleted on another device while open here: what's on the board is
+    // kept as a design of its own rather than lost.
+    if (!kept) {
+      const id = newDesignId();
+      writeItem(designKey(id), {
+        name: freeName('Recovered board', designNames()),
+        savedAt,
+        board,
+      } satisfies SavedDesign);
+      owner = { type: 'design', id };
+      history.replaceState(null, '', boardHash());
+    } else {
+      writeItem(key, { ...kept, board, savedAt } satisfies SavedDesign);
+    }
   } else {
     writeItem(key, { savedAt, board } satisfies SavedBoard);
   }
@@ -779,9 +792,17 @@ function autosave(): void {
 }
 window.setInterval(autosave, AUTOSAVE_MS);
 
-/** Before the board is replaced: what's on it is saved where it belongs. */
-function leaveBoard(): void {
+const EXAM_ON = 'Finish the exam first: submit it, or let the time run out.';
+
+/**
+ * Before the board is replaced: what's on it is saved where it belongs.
+ * False during an exam, whose board stays: it's the answer being graded.
+ */
+function leaveBoard(): boolean {
   autosave();
+  if (owner.type !== 'exam' || !examNow()) return true;
+  showToast(EXAM_ON, { error: true });
+  return false;
 }
 
 /** After the board is replaced: it now belongs to `next`. */
@@ -803,15 +824,15 @@ function loadBoard(board: Template): void {
 }
 
 const designsNow = () => savedDesigns(itemsWithPrefix<SavedDesign>('design:'));
+const designNames = () => designsNow().map((d) => d.name);
 
-/** Saves the board as a new design and says what it was named. */
-function keepAsDesign(name: string): string {
-  const taken = designsNow().map((d) => d.name);
-  const named = freeName(name, taken);
+/** Saves a board (this one unless told) as a new design; says its name. */
+function keepAsDesign(name: string, board = toTemplate(design)): string {
+  const named = freeName(name, designNames());
   writeItem(designKey(newDesignId()), {
     name: named,
     savedAt: Date.now(),
-    board: toTemplate(design),
+    board,
   } satisfies SavedDesign);
   showDesigns();
   return named;
@@ -863,9 +884,11 @@ function renameDesign(id: string, name: string): void {
 function openDesign(id: string): void {
   const kept = readItem<SavedDesign>(designKey(id));
   if (!kept) return;
+  if (!leaveBoard()) return;
   setGroupMode(false);
-  leaveBoard();
-  if (design.nodes.length > 0) undoHistory.record(design);
+  // The design has content of its own: an Undo mustn't replace it with the
+  // board before, which is saved where it belongs anyway.
+  undoHistory.clear();
   currentTemplate = null;
   currentSection = null;
   scene.selection = null;
@@ -878,16 +901,18 @@ function deleteDesign(id: string): void {
   const key = designKey(id);
   const kept = readItem<SavedDesign>(key);
   if (!kept) return;
+  const wasOpen = owner.type === 'design' && owner.id === id;
+  // Not saved back into the design about to go.
+  if (wasOpen) savedText = boardText(toTemplate(design));
   writeItem(key, null);
-  if (owner.type === 'design' && owner.id === id) {
-    takeBoard({ type: 'scratch' });
-    templateSelect.value = '';
-  }
+  // Its board leaves with it; the blank board comes back as you left it.
+  if (wasOpen) openScratch({ quiet: true });
   showDesigns();
   showToast(`Deleted “${kept.name}”`, {
     onUndo: () => {
       writeItem(key, kept);
       showDesigns();
+      if (wasOpen) openDesign(id);
     },
   });
 }
@@ -927,7 +952,7 @@ function showDesigns(): void {
     open
       ? `Saves itself as you work, last ${formatAge(Date.now() - open.savedAt)}.`
       : owner.type === 'question'
-        ? "This question's board saves itself as you go. Save a copy to keep this version too."
+        ? "This question's board saves itself. Save a copy to keep this version."
         : owner.type === 'exam'
           ? 'Your exam board saves itself as you go.'
           : owner.type === 'lesson'
@@ -984,6 +1009,7 @@ function openScratch({ quiet = false } = {}): void {
   currentSection = null;
   templateSelect.value = '';
   if (saved) loadBoard(saved.board);
+  else design.clear();
   takeBoard({ type: 'scratch' });
   presentBoard('#');
   if (saved && saved.board.nodes.length > 0 && !quiet) {
@@ -1052,8 +1078,8 @@ function fillTemplateSelect(): void {
  * lesson would be confusing.
  */
 function openTemplate(id: string): void {
+  if (!leaveBoard()) return;
   setGroupMode(false);
-  leaveBoard();
   currentSection =
     SECTIONS.find(({ templates }) =>
       templates.some((candidate) => candidate.id === id),
@@ -1087,11 +1113,14 @@ function presentBoard(hash: string): void {
   fitToDesign();
 }
 
-/** An imported board replaces the current one, as one undoable step. */
-function showImportedBoard(board: Template): void {
+/**
+ * An imported board replaces the current one, as one undoable step. False
+ * when it can't (during an exam).
+ */
+function showImportedBoard(board: Template): boolean {
+  if (!leaveBoard()) return false;
   setNutshellOpen(false);
   setGroupMode(false);
-  leaveBoard();
   undoHistory.record(design);
   currentTemplate = null;
   currentSection = null;
@@ -1099,167 +1128,19 @@ function showImportedBoard(board: Template): void {
   scene.selection = null;
   loadTemplate(design, board);
   takeBoard({ type: 'scratch' });
+  // Saved at once: an import is a change, even before it's edited.
+  savedText = '';
+  autosave();
   presentBoard('#');
+  return true;
 }
 
-exportButton.addEventListener('click', () => {
-  if (design.nodes.length === 0 && design.groups.length === 0) {
-    showToast('The board is empty, so there is nothing to export yet.');
-    return;
-  }
-  const json = JSON.stringify(toTemplate(design), null, 2);
-  const fileName = `${currentTemplate?.id ?? 'my-board'}.json`;
-  const url = URL.createObjectURL(
-    new Blob([json], { type: 'application/json' }),
-  );
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  showToast(`Exported “${fileName}”`);
-});
-
-for (const { id, name } of TERRAFORM_TARGETS) {
-  terraformTarget.append(new Option(name, id));
-}
-
-terraformButton.addEventListener('click', () => {
-  if (design.nodes.length === 0) {
-    showToast('The board is empty, so there is nothing to export yet.');
-    return;
-  }
-  const target = terraformTarget.value as TerraformTarget;
-  const { text, warnings } = toTerraform(design, target);
-  const fileName = `${currentTemplate?.id ?? 'my-board'}-${target}.tf`;
-  const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  const skipped =
-    warnings.length === 0
-      ? ''
-      : `. ${warnings.length} without an equivalent, left as comments`;
-  showToast(`Exported “${fileName}”${skipped}`);
-});
-
-exportPngButton.addEventListener('click', async () => {
-  const png = await boardToPng(design, scene.flow, scene.load, down);
-  if (!png) {
-    showToast('The board is empty, so there is nothing to export yet.');
-    return;
-  }
-  const fileName = `${currentTemplate?.id ?? 'my-board'}.png`;
-  const url = URL.createObjectURL(png);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  showToast(`Exported “${fileName}”`);
-});
-
-importButton.addEventListener('click', () => importInput.click());
-importInput.addEventListener('change', () => {
-  const files = [...(importInput.files ?? [])];
-  // Cleared, so choosing the same file again still counts as a change.
-  importInput.value = '';
-  if (files.length > 0) importFile(files);
-});
-
-/** Checks a file before anything changes; a bad file never touches the board. */
-async function importFile(files: File[]): Promise<void> {
-  setMenuOpen(false);
-  if (files.every((file) => /\.tf$/i.test(file.name))) {
-    await importTerraform(files);
-    return;
-  }
-  const [file] = files;
-  const looksLikeJson =
-    /\.json$/i.test(file.name) || file.type === 'application/json';
-  if (files.length > 1 || !looksLikeJson) {
-    showToast(
-      files.length > 1
-        ? 'Drop one .json board file, or only .tf files.'
-        : `“${file.name}” isn't a .json or .tf file, so it can't be imported.`,
-      { error: true },
-    );
-    return;
-  }
-  const result = parseBoard(await file.text(), file.name);
-  if ('error' in result) {
-    showToast(`Couldn't import “${file.name}”: ${result.error}`, {
-      error: true,
-    });
-    return;
-  }
-  showImportedBoard(result.board);
-  showToast(`Imported “${file.name}”`, { undo: true });
-}
-
-/** Several .tf files are read as one set of resources. */
-async function importTerraform(files: File[]): Promise<void> {
-  const text = (await Promise.all(files.map((file) => file.text()))).join('\n');
-  const result = parseTerraform(text);
-  if ('error' in result) {
-    showToast(`Couldn't import Terraform: ${result.error}`, { error: true });
-    return;
-  }
-  showImportedBoard(result.board);
-  const unknown = result.notes.length;
-  showToast(
-    unknown === 0
-      ? 'Imported Terraform'
-      : `Imported Terraform. ${unknown} resource${unknown === 1 ? ' has' : 's have'} no equivalent and ${unknown === 1 ? 'shows' : 'show'} as External Service`,
-    { undo: true },
-  );
-}
-
-// Files dragged over the board light up a drop target, so dropping feels
-// safe. Counting enters and leaves keeps it lit across the board's parts.
-let fileDragDepth = 0;
-const carriesFiles = (event: DragEvent) =>
-  event.dataTransfer?.types.includes('Files') ?? false;
-
-function setDropZoneShown(shown: boolean): void {
-  if (!shown) fileDragDepth = 0;
-  dropZone.hidden = !shown;
-}
-
-boardElement.addEventListener('dragenter', (event) => {
-  if (!carriesFiles(event)) return;
-  fileDragDepth += 1;
-  setDropZoneShown(true);
-});
-boardElement.addEventListener('dragleave', (event) => {
-  if (!carriesFiles(event)) return;
-  fileDragDepth -= 1;
-  if (fileDragDepth <= 0) setDropZoneShown(false);
-});
-boardElement.addEventListener('dragover', (event) => {
-  if (!carriesFiles(event)) return;
-  event.preventDefault();
-  event.dataTransfer!.dropEffect = 'copy';
-});
-boardElement.addEventListener('drop', (event) => {
-  if (!carriesFiles(event)) return;
-  event.preventDefault();
-  event.stopPropagation();
-  setDropZoneShown(false);
-  importFile([...event.dataTransfer!.files]);
-});
-
-// Dropped anywhere else, the browser would open the file and leave the app.
-window.addEventListener('dragover', (event) => {
-  if (carriesFiles(event)) event.preventDefault();
-});
-window.addEventListener('drop', (event) => {
-  if (!carriesFiles(event)) return;
-  event.preventDefault();
-  setDropZoneShown(false);
-  showToast('Drop the file onto the board to import it.');
+setUpFiles({
+  design,
+  boardName: () => currentTemplate?.id ?? 'my-board',
+  png: () => boardToPng(design, scene.flow, scene.load, down),
+  showImportedBoard,
+  beforeImport: () => setMenuOpen(false),
 });
 
 const WIDE_KEY = 'pref:question-wide';
@@ -1426,6 +1307,7 @@ function setNutshellOpen(open: boolean): void {
   if (open) setLibraryOpen(false);
   if (open) setReaderOpen(false);
   if (open) setHelpOpen(false);
+  if (open) setAccountOpen(false);
   const wasOpen = !nutshell.hidden;
   nutshell.hidden = !open;
   nutshellOpenButton.ariaPressed = String(open);
@@ -1439,6 +1321,7 @@ function setNutshellOpen(open: boolean): void {
 function setHelpOpen(open: boolean): void {
   if (open === !help.hidden) return;
   if (open) {
+    setAccountOpen(false);
     setNutshellOpen(false);
     setLibraryOpen(false);
     setMapOpen(false);
@@ -1457,12 +1340,81 @@ document
   .querySelector('#help-close')!
   .addEventListener('click', () => setHelpOpen(false));
 
+/** The account page covers the board too; its address is #account. */
+function setAccountOpen(open: boolean): void {
+  if (open === !accountPage.hidden) return;
+  if (open) {
+    setNutshellOpen(false);
+    setLibraryOpen(false);
+    setMapOpen(false);
+    setReaderOpen(false);
+    setHelpOpen(false);
+    showAccountPage();
+    accountPage.scrollTop = 0;
+  }
+  accountPage.hidden = !open;
+  setMenuOpen(false);
+  history.replaceState(null, '', open ? '#account' : boardHash());
+}
+// Whose page is showing, so it's redrawn when that changes: when the server
+// answers who's signed in, or a session ends. Not mid sign-in, though: the
+// page shows the outcome itself (a recovery code must stay until saved).
+let accountShownFor: string | null | undefined;
+let accountBusy = false;
+
+function showAccountPage(): void {
+  accountShownFor = currentAccount();
+  renderAccount(accountContent, accountActions);
+}
+
+function whileBusy<A extends unknown[], R>(
+  work: (...args: A) => Promise<R>,
+): (...args: A) => Promise<R> {
+  return async (...args) => {
+    accountBusy = true;
+    try {
+      return await work(...args);
+    } finally {
+      accountBusy = false;
+      accountShownFor = currentAccount();
+    }
+  };
+}
+
+// Signing out reloads the app: nothing of the last person stays on screen.
+let signingOut = false;
+const accountActions = {
+  account: currentAccount,
+  signIn: whileBusy(signIn),
+  signUp: whileBusy(signUp),
+  recover: whileBusy(recoverAccount),
+  changePassword,
+  signOut: async () => {
+    autosave();
+    signingOut = true;
+    try {
+      await signOut();
+    } catch (problem) {
+      // Still signed in: keep saving the board.
+      signingOut = false;
+      throw problem;
+    }
+    location.replace(location.pathname);
+  },
+};
+accountOpenButton.addEventListener('click', () => setAccountOpen(true));
+document
+  .querySelector('#account-close')!
+  .addEventListener('click', () => setAccountOpen(false));
+
 /** A guide's Try it: the board or page it's about. */
 function tryFromHelp(target: HelpTry): void {
   setHelpOpen(false);
+  if (examNow()) return showToast(EXAM_ON, { error: true });
   if (target.page === 'map') setMapOpen(true);
   if (target.page === 'library') setLibraryOpen(true);
   if (target.page === 'nutshell') setNutshellOpen(true);
+  if (target.page === 'account') setAccountOpen(true);
   if (target.board !== undefined) openTemplate(target.board);
 }
 
@@ -1516,6 +1468,9 @@ const titleFromId = (id: string) =>
     .replace(/-/g, ' ')
     .replace(/^\w/, (c) => c.toUpperCase());
 
+/** "4. A Framework…" reads out of order on the Map: the book's number goes. */
+const withoutChapter = (title: string) => title.replace(/^\d+\.\s+/, '');
+
 /** The map covers the board, like the Library and Nutshell pages. */
 function setMapOpen(open: boolean): void {
   if (open) {
@@ -1523,6 +1478,7 @@ function setMapOpen(open: boolean): void {
     setLibraryOpen(false);
     setReaderOpen(false);
     setHelpOpen(false);
+    setAccountOpen(false);
   }
   map.hidden = !open;
   mapOpenButton.ariaPressed = String(open);
@@ -1558,7 +1514,7 @@ async function showMap(): Promise<void> {
         title:
           'board' in ref
             ? (boards.get(ref.board)?.title ?? ref.board)
-            : (item?.title ?? titleFromId(ref.reading)),
+            : withoutChapter(item?.title ?? titleFromId(ref.reading)),
         kind:
           'board' in ref
             ? ('Board' as const)
@@ -1571,7 +1527,7 @@ async function showMap(): Promise<void> {
     }),
     bosses: world.bosses.map((id) => ({
       id,
-      title: items.get(id)?.title ?? titleFromId(id),
+      title: withoutChapter(items.get(id)?.title ?? titleFromId(id)),
       here: items.has(id),
       cleared: isCleared(id),
     })),
@@ -1616,6 +1572,7 @@ function setLibraryOpen(open: boolean, { keepPlace = false } = {}): void {
   if (open && !map.hidden) setMapOpen(false);
   if (open) setReaderOpen(false);
   if (open) setHelpOpen(false);
+  if (open) setAccountOpen(false);
   library.hidden = !open;
   libraryOpenButton.ariaPressed = String(open);
   setMenuOpen(false);
@@ -1679,10 +1636,23 @@ function showInReader(reading: Reading, url: string, from: ReaderOrigin) {
  * Opens a reading full page. A question opens in the drawer instead,
  * beside an empty board to answer it on.
  */
+// Counts what's been asked to open, so a slow fetch that comes back after
+// something else was opened doesn't replace it.
+let opening = 0;
+
+/** A question can't take the board while an exam is on another one. */
+function examElsewhere(questionId: string): boolean {
+  const exam = examNow();
+  if (!exam || exam.readingId === questionId) return false;
+  showToast(EXAM_ON, { error: true });
+  return true;
+}
+
 async function openReading(
   item: { url: string; title: string; kind?: Reading['kind'] },
   from: ReaderOrigin = null,
 ) {
+  const ticket = ++opening;
   // Only questions have answer keys.
   const [reading, key] = await Promise.all([
     fetchJson(item.url) as Promise<Reading | null>,
@@ -1690,6 +1660,7 @@ async function openReading(
       ? null
       : fetchJson(keyUrl(item.url))) as Promise<AnswerKey | null>,
   ]);
+  if (ticket !== opening) return;
   if (!reading) {
     showToast(`Couldn't open "${item.title}".`, { error: true });
     return;
@@ -1698,6 +1669,7 @@ async function openReading(
     showInReader(reading, item.url, from);
     return;
   }
+  if (examElsewhere(reading.id)) return;
   emptyBoardFor(reading.id);
   const openedAt = Date.now();
   const check =
@@ -1788,15 +1760,22 @@ const examBar = createExamBar(
 );
 
 /**
- * Starts an exam on the open question: a clean board (the old one is one
- * Undo away) and the aids hidden until it's submitted.
+ * Starts an exam on the open question: a clean board (the practice board
+ * stays saved with the question) and the aids hidden until it's submitted.
  */
 function startExam(minutes: number): void {
   if (currentReading?.type !== 'reading') return;
   const { reading, url } = currentReading;
-  leaveBoard();
-  if (design.nodes.length > 0) undoHistory.record(design);
+  if (!leaveBoard()) return;
+  // Nothing from before comes back with an Undo: the practice board stays
+  // saved with the question.
+  undoHistory.clear();
   design.clear();
+  // Saved empty at once, so a reload never brings back the last attempt.
+  writeItem(examBoardKey(reading.id), {
+    savedAt: Date.now(),
+    board: toTemplate(design),
+  } satisfies SavedBoard);
   takeBoard({ type: 'exam', id: reading.id });
   currentTemplate = null;
   currentSection = null;
@@ -1836,10 +1815,44 @@ function applyExamMode(): void {
 }
 
 /**
+ * After an exam, its board stays on screen and becomes the question's own
+ * board, where the next edits save. A practice board with work on it is
+ * kept as a design first; says its name, if so.
+ */
+function examBoardToQuestion(readingId: string, title: string): string | null {
+  if (owner.type !== 'exam') return null;
+  const practice = readItem<SavedBoard>(questionBoardKey(readingId));
+  const kept =
+    practice && practice.board.nodes.length > 0
+      ? keepAsDesign(`${title}: practice board`, practice.board)
+      : null;
+  writeItem(questionBoardKey(readingId), {
+    savedAt: Date.now(),
+    board: toTemplate(design),
+  } satisfies SavedBoard);
+  takeBoard({ type: 'question', id: readingId });
+  history.replaceState(null, '', boardHash());
+  return kept;
+}
+
+// One submit at a time: the timer and the button can both ask.
+let submitting = false;
+
+/**
  * Grades the exam on the board as it is and what was typed. A pass clears
  * the boss, opening the next world; either way the answer unlocks.
  */
 async function submitExam(): Promise<void> {
+  if (submitting || !examNow()) return;
+  submitting = true;
+  try {
+    await gradeExam();
+  } finally {
+    submitting = false;
+  }
+}
+
+async function gradeExam(): Promise<void> {
   const exam = examNow();
   if (!exam) return;
   if (
@@ -1848,14 +1861,21 @@ async function submitExam(): Promise<void> {
   ) {
     await openReading({ url: exam.readingUrl, title: exam.title });
   }
+  // Submitted or ended elsewhere meanwhile.
+  if (!examNow()) return;
   if (currentReading?.type !== 'reading' || !currentReading.key) return;
   const { reading, key } = currentReading;
   const report = computeScore(design);
   writeItem('exam:current', null);
+  const keptPractice = examBoardToQuestion(reading.id, reading.title);
+  const practiceNote = keptPractice
+    ? ` Your practice board is in My designs as “${keptPractice}”.`
+    : '';
   if (!report) {
     applyExamMode();
     showToast(
-      'Nothing on the board answers yet, so there was nothing to grade.',
+      'Nothing on the board answers yet, so there was nothing to grade.' +
+        practiceNote,
       {
         error: true,
       },
@@ -1880,16 +1900,18 @@ async function submitExam(): Promise<void> {
   showAttempts();
   applyExamMode();
   showToast(
-    clearedBoss
+    (clearedBoss
       ? 'Boss cleared: the next world is open.'
       : attempt.passed
         ? 'Passed.'
-        : 'Not yet: the report shows what to work on.',
+        : 'Not yet: the report shows what to work on.') + practiceNote,
   );
 }
 
 /** Picks a component and opens its wheel; on a phone, shows the board. */
 function showNode(id: string): void {
+  // A result can point at something deleted since.
+  if (!design.nodes.some((node) => node.id === id)) return;
   scene.selection = { type: 'node', id };
   scene.openWheel = `node:${id}`;
   if (isPhoneLayout()) setLessonOpen(false);
@@ -1900,6 +1922,7 @@ function showNode(id: string): void {
  * same question (those that exist here) and your own rules.
  */
 async function openCard(card: LinkCard, source: LinkSource) {
+  const ticket = ++opening;
   const loaded = shelves ? await shelves : [];
   const keys: { source: string; key: AnswerKey }[] = [];
   for (const id of card.keys ?? []) {
@@ -1910,6 +1933,7 @@ async function openCard(card: LinkCard, source: LinkSource) {
       if (key) keys.push({ source: shelf.name, key });
     }
   }
+  if (ticket !== opening || examElsewhere(card.id)) return;
   emptyBoardFor(card.id);
   currentReading = {
     type: 'card',
@@ -1961,7 +1985,7 @@ function putAnswerOnBoard({ key }: KeyedAnswer): void {
   currentSection = null;
   templateSelect.value = '';
   buildAnswerBoard(design, key, ANSWER_WIRING);
-  presentBoard('#');
+  presentBoard(boardHash());
   const answer = computeScore(design);
   if (answer) scorePanel.keep('b', design, answer, 'the answer');
   showToast(
@@ -1974,31 +1998,33 @@ function putAnswerOnBoard({ key }: KeyedAnswer): void {
 
 /**
  * A question opens on its own board: the one you left it with, saved as you
- * went, or an empty one. The board you had is one Undo away.
+ * went, or an empty one. An empty one can take the board you had with Undo.
  */
 function emptyBoardFor(questionId: string): void {
   if (owner.type === 'question' && owner.id === questionId) return;
-  if (examNow()) return;
-  leaveBoard();
+  if (examNow() || !leaveBoard()) return;
   setGroupMode(false);
   currentTemplate = null;
   currentSection = null;
   templateSelect.value = '';
   down.clear();
   const saved = readItem<SavedBoard>(questionBoardKey(questionId));
+  const savedWork = !!saved && saved.board.nodes.length > 0;
   const hadWork =
     design.nodes.length > 0 ||
     design.groups.length > 0 ||
     design.sketches.length > 0;
-  if (hadWork) undoHistory.record(design);
+  // An empty board can take the one before with an Undo, to start from it;
+  // a board with work of its own can't be replaced that way.
+  if (savedWork) undoHistory.clear();
+  else if (hadWork) undoHistory.record(design);
   if (saved) loadBoard(saved.board);
   else design.clear();
   takeBoard({ type: 'question', id: questionId });
   presentBoard(`#q:${questionId}`);
-  if (saved && saved.board.nodes.length > 0) {
+  if (savedWork) {
     showToast(
       `Your board for this question is back, from ${formatAge(Date.now() - saved.savedAt)}.`,
-      { undo: hadWork },
     );
   } else if (hadWork) {
     showToast('A clean board for this question', { undo: true });
@@ -2034,43 +2060,9 @@ blankBoardButton.addEventListener('click', () => {
   openTemplate('');
 });
 
-/**
- * A short message at the bottom of the board. Changes offer Undo instead of
- * an "Are you sure?"; errors are red and stay longer, with a Dismiss button.
- */
-function showToast(
-  message: string,
-  {
-    undo = false,
-    error = false,
-    onUndo,
-  }: { undo?: boolean; error?: boolean; onUndo?: () => void } = {},
-) {
-  toastUndoAction = onUndo ?? null;
-  if (onUndo) undo = true;
-  toastMessage.textContent = message;
-  toast.classList.toggle('toast-error', error);
-  toast.role = error ? 'alert' : 'status';
-  toastUndoes = undo;
-  toastAction.hidden = !undo && !error;
-  toastAction.textContent = undo ? 'Undo' : 'Dismiss';
-  toast.hidden = false;
-  window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(hideToast, error ? ERROR_TOAST_MS : TOAST_MS);
-}
-
-function hideToast(): void {
-  toast.hidden = true;
-}
-
-toastAction.addEventListener('click', () => {
-  if (toastUndoAction) {
-    toastUndoAction();
-  } else if (toastUndoes) {
-    undo();
-    fitToDesign();
-  }
-  hideToast();
+onToastUndo(() => {
+  undo();
+  fitToDesign();
 });
 
 /**
@@ -2460,13 +2452,6 @@ function setLessonOpen(open: boolean): void {
   fitToDesign();
 }
 
-copyJsonButton.addEventListener('click', async () => {
-  const json = JSON.stringify(toTemplate(design), null, 2);
-  await navigator.clipboard.writeText(json);
-  copyJsonButton.textContent = 'Copied!';
-  setTimeout(() => (copyJsonButton.textContent = 'Copy board as JSON'), 1500);
-});
-
 /**
  * The part of the board the drawer leaves uncovered: it sits on the right,
  * or along the bottom on phones (where the menu button shows).
@@ -2542,10 +2527,12 @@ canvas.addEventListener('pointerdown', (event) => {
         'Apple Pencil: draw and edit with it. Fingers pan, pinch and tap.',
       );
     }
-    // A palm that landed first is let go of.
+    // A palm that landed first is let go of, and its moves and lift are
+    // ignored from now on.
     if (gesture.type === 'panning' || gesture.type === 'pinching') {
       gesture = { type: 'idle' };
     }
+    for (const id of activePointers.keys()) ignoredPointers.add(id);
     activePointers.clear();
   } else if (
     isTouch &&
@@ -3137,6 +3124,10 @@ window.addEventListener('keydown', (event) => {
     if (key === 'escape') setHelpOpen(false);
     return;
   }
+  if (!accountPage.hidden) {
+    if (key === 'escape') setAccountOpen(false);
+    return;
+  }
   if (!reader.hidden) {
     if (key === 'escape') closeReader();
     return;
@@ -3203,8 +3194,10 @@ function deleteSelection(): void {
 
 function copySelectedComponent(): boolean {
   if (scene.selection?.type !== 'node') return false;
-  const { kind, label, users, x, y } = design.getNode(scene.selection.id);
-  copied = { kind, label, users, x, y };
+  const { kind, label, users, copies, x, y } = design.getNode(
+    scene.selection.id,
+  );
+  copied = { kind, label, users, copies, x, y };
   return true;
 }
 
@@ -3217,6 +3210,7 @@ function pasteComponent(): void {
   const position = { x: copied.x, y: copied.y };
   const node = design.addNode(copied.kind, position, copied.label);
   if (copied.users !== undefined) design.setUsers(node.id, copied.users);
+  if (copied.copies !== undefined) design.setCopies(node.id, copied.copies);
   scene.selection = { type: 'node', id: node.id };
 }
 
@@ -3225,13 +3219,19 @@ function undo(): void {
   hideToast();
   scene.draft = null;
   gesture = { type: 'idle' };
+  forgetMissingSelection();
+}
+
+/** Lets go of a selection whose part has gone (undone, synced, replaced). */
+function forgetMissingSelection(): void {
   const selection = scene.selection;
+  if (!selection) return;
   const stillThere =
-    selection?.type === 'node'
+    selection.type === 'node'
       ? design.nodes.some((node) => node.id === selection.id)
-      : selection?.type === 'group'
+      : selection.type === 'group'
         ? Number(selection.id) < design.groups.length
-        : design.cables.some((cable) => cable.id === selection?.id);
+        : design.cables.some((cable) => cable.id === selection.id);
   if (!stillThere) scene.selection = null;
 }
 
@@ -3415,6 +3415,7 @@ function frame(now: number): void {
   scene.time = now / 1000;
   const seconds = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0;
   lastFrame = now;
+  forgetMissingSelection();
   design.step();
   if (scene.draft) {
     const { from, snap, rope } = scene.draft;
@@ -3443,25 +3444,68 @@ function frame(now: number): void {
   // Nothing to clear on a blank board that is already showing.
   blankBoardButton.hidden = !currentTemplate && design.nodes.length === 0;
   backToNutshellButton.hidden = !nutshellReturnRow;
+  scene.visible = visibleBoardSize();
   render(ctx, scene, boardSize());
   requestAnimationFrame(frame);
 }
 
 resize();
 
+const GUEST_HINT_KEY = 'sdp:guest-hint';
+const GUEST_HINT_AFTER_MS = 20_000;
+
 /** Where your notes, rules and progress stand: synced, or only here. */
 function showDataStatus(): void {
   const status = syncState();
+  const account = currentAccount();
   dataStatus.textContent =
     status.state === 'synced'
-      ? `Notes, rules and progress synced at ${new Date(status.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`
+      ? `Synced to ${account} at ${new Date(status.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}.`
       : status.state === 'syncing'
         ? 'Syncing…'
-        : 'Saved on this device only: no server to sync with right now.';
+        : status.state === 'signed-out'
+          ? 'Saved in this browser only. Sign in to sync across your devices.'
+          : 'Saved in this browser only: no server to sync with right now.';
+  setText(accountOpenButton, account ? account : 'Sign in');
+  accountOpenButton.title = account ? 'Your account' : 'Sign in to sync';
+  // Once, a little after a guest first arrives (not over the first screen):
+  // progress stays in this browser.
+  if (status.state === 'signed-out' && !localStorage.getItem(GUEST_HINT_KEY)) {
+    localStorage.setItem(GUEST_HINT_KEY, 'shown');
+    window.setTimeout(() => {
+      if (toastShowing() || currentAccount()) return;
+      showToast(
+        'Your progress is saved in this browser. Sign in (top of the sidebar) to sync it across devices.',
+      );
+    }, GUEST_HINT_AFTER_MS);
+  }
 }
+/**
+ * Another device changed the board on screen: shown here too, unless it was
+ * changed here since the last save (then the newer change here wins).
+ */
+function takeSyncedBoard(): void {
+  const key = ownerKey();
+  if (!key || boardText(toTemplate(design)) !== savedText) return;
+  const kept = readItem<SavedBoard>(key);
+  if (!kept || boardText(kept.board) === savedText) return;
+  loadBoard(kept.board);
+  savedText = boardText(toTemplate(design));
+}
+
 watch((arrived) => {
   showDataStatus();
-  if (arrived) showDesigns();
+  if (arrived) {
+    takeSyncedBoard();
+    showDesigns();
+  }
+  if (
+    !accountPage.hidden &&
+    !accountBusy &&
+    currentAccount() !== accountShownFor
+  ) {
+    showAccountPage();
+  }
   if (arrived && !!examNow() !== document.body.classList.contains('exam-on')) {
     void resumeExam();
   }
@@ -3483,6 +3527,11 @@ startSyncing();
 /** An exam left running (a reload, another device) carries on. */
 async function resumeExam(): Promise<void> {
   const exam = examNow();
+  // Submitted or ended on another device: this board is the question's now.
+  if (!exam && owner.type === 'exam') {
+    const kept = examBoardToQuestion(owner.id, 'Exam');
+    if (kept) showToast(`Your practice board is in My designs as “${kept}”.`);
+  }
   if (
     exam &&
     (currentReading?.type !== 'reading' ||
@@ -3503,32 +3552,6 @@ async function resumeExam(): Promise<void> {
 }
 if (examNow()) void resumeExam();
 
-exportDataButton.addEventListener('click', () => {
-  const url = URL.createObjectURL(
-    new Blob([exportData()], { type: 'application/json' }),
-  );
-  const fileName = `system-design-data-${new Date().toISOString().slice(0, 10)}.json`;
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  link.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
-  showToast(`Exported “${fileName}”`);
-});
-importDataButton.addEventListener('click', () => importDataInput.click());
-importDataInput.addEventListener('change', async () => {
-  const [file] = importDataInput.files ?? [];
-  importDataInput.value = '';
-  if (!file) return;
-  const merged = importData(await file.text());
-  showToast(
-    merged === null
-      ? `"${file.name}" isn't an export of your data.`
-      : `Imported ${merged} ${merged === 1 ? 'change' : 'changes'} from "${file.name}".`,
-    { error: merged === null },
-  );
-});
-
 const startHash = decodeURIComponent(location.hash.slice(1));
 const startDesign = startHash.startsWith('design:')
   ? startHash.slice('design:'.length)
@@ -3542,4 +3565,5 @@ if (startHash === 'nutshell') setNutshellOpen(true);
 if (startHash === 'map') setMapOpen(true);
 if (startHash === 'library') setLibraryOpen(true);
 if (startHash === 'help') setHelpOpen(true);
+if (startHash === 'account') setAccountOpen(true);
 requestAnimationFrame(frame);

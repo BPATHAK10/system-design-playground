@@ -1,6 +1,6 @@
 import type { Design } from '../model/design.ts';
 import { formatDollars, formatMs, formatNumber } from './format.ts';
-import { usersOf } from './load.ts';
+import { dailyUsers, usersOf } from './load.ts';
 import type { DimensionId, Grade, ScoreReport } from './score.ts';
 
 /** What a design scored and cost at one moment, to compare with another. */
@@ -45,9 +45,7 @@ export function takeSnapshot(
     worstP99Ms: worst?.p99Ms ?? null,
     cost: report.cost.total,
     components: design.nodes.filter((node) => node.kind !== 'client').length,
-    users: design.nodes
-      .filter((node) => node.kind === 'client')
-      .reduce((sum, node) => sum + usersOf(node), 0),
+    users: dailyUsers(design),
   };
 }
 

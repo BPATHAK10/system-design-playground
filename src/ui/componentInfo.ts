@@ -3,7 +3,7 @@ import {
   type ComponentKind,
   type Sample,
 } from '../content/components.ts';
-import { element, list, section } from './dom.ts';
+import { button, element, list, section } from './dom.ts';
 
 /** Explains a component in plain words: what it is, why, and examples. */
 export function renderComponentInfo(
@@ -41,11 +41,9 @@ export function renderComponentInfo(
   }
   if (related.length > 0) {
     const items = related.map(({ title, open }) => {
-      const button = element('button', 'library-entry', title);
-      button.setAttribute('type', 'button');
-      button.addEventListener('click', open);
+      const entry = button(title, 'library-entry', open);
       const item = element('li');
-      item.append(button);
+      item.append(entry);
       return item;
     });
     const readings = element('ul', 'library-list');

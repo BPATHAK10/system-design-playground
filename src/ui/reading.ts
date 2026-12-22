@@ -7,7 +7,7 @@ import {
 } from '../content/library.ts';
 import type { Block, Inline, ListItem } from '../sources/article.ts';
 import { formatNumber } from '../simulation/format.ts';
-import { element, section } from './dom.ts';
+import { button, element, keepKeysIn, section } from './dom.ts';
 import { readItem, writeItem } from './userStore.ts';
 
 /** Notes are saved in this browser at once, and synced. */
@@ -23,13 +23,15 @@ function notesField(id: string): HTMLElement {
   box.value = readNote(id);
   box.addEventListener('input', () => writeNote(id, box.value));
   // Typing must not reach the board's shortcuts (Delete, Ctrl+Z…).
-  box.addEventListener('keydown', (event) => event.stopPropagation());
+  keepKeysIn(box);
   return section('My notes', [box]);
 }
 
+/** A link that opens in a new tab; only to web pages, never a script. */
 function link(text: string, href: string, className = ''): HTMLElement {
   const anchor = element('a', className, text) as HTMLAnchorElement;
-  anchor.href = href;
+  const safe = safeHref(href);
+  if (safe) anchor.href = safe;
   anchor.target = '_blank';
   anchor.rel = 'noopener noreferrer';
   return anchor;
@@ -81,10 +83,7 @@ function list(items: ListItem[], ordered: boolean): HTMLElement {
 }
 
 /** Copied content, shown with textContent only: nothing in it runs. */
-export function renderBlocks(
-  blocks: Block[],
-  readingUrl: string,
-): HTMLElement[] {
+function renderBlocks(blocks: Block[], readingUrl: string): HTMLElement[] {
   return blocks.map((block) => {
     switch (block.type) {
       case 'heading':
@@ -201,28 +200,28 @@ export function renderReading(
   if (lead) children.push(lead);
   children.push(...renderBlocks(reading.intro, readingUrl));
   reading.sections.slice(0, shown).forEach((part) => {
-    children.push(section(part.heading, renderBlocks(part.blocks, readingUrl)));
+    const step = section(part.heading, renderBlocks(part.blocks, readingUrl));
+    step.classList.add('reading-step');
+    children.push(step);
   });
 
   const next = reading.sections[shown];
   if (exam) {
     // Nothing more: the answer waits for the result.
   } else if (question && next) {
-    const reveal = element(
-      'button',
+    const reveal = button(
+      `Show step ${shown + 1} of ${reading.sections.length}: ${next.heading.replace(/^Step \d+\s*[:.-]\s*/i, '')}`,
       'fix-action reading-reveal',
-      `Show step ${shown + 1} of ${reading.sections.length}: ${next.heading}`,
+      () => {
+        writeItem(revealedKey(reading.id), shown + 1);
+        renderReading(container, reading, readingUrl, onBoard, options);
+        // Keep the new step in view, not the top of the reading.
+        container.querySelectorAll('.reading-step')[shown]?.scrollIntoView({
+          block: 'start',
+        });
+        if (shown + 1 === reading.sections.length) onAllRevealed?.();
+      },
     );
-    reveal.setAttribute('type', 'button');
-    reveal.addEventListener('click', () => {
-      writeItem(revealedKey(reading.id), shown + 1);
-      renderReading(container, reading, readingUrl, onBoard, options);
-      // Keep the new step in view, not the top of the reading.
-      container.querySelectorAll('.drawer-section')[shown]?.scrollIntoView({
-        block: 'start',
-      });
-      if (shown + 1 === reading.sections.length) onAllRevealed?.();
-    });
     children.push(
       element(
         'p',
@@ -232,13 +231,7 @@ export function renderReading(
       reveal,
     );
   } else if (question && shown > 0) {
-    const again = element(
-      'button',
-      'secondary-button',
-      'Hide the answer again',
-    );
-    again.setAttribute('type', 'button');
-    again.addEventListener('click', () => {
+    const again = button('Hide the answer again', 'secondary-button', () => {
       writeItem(revealedKey(reading.id), null);
       renderReading(container, reading, readingUrl, onBoard, options);
     });
@@ -267,13 +260,11 @@ export function answerBoardSection({
   sizedFor: number | null;
   put: () => void;
 }): HTMLElement {
-  const button = element(
-    'button',
-    'fix-action reading-answer-board',
+  const putButton = button(
     'Put the answer on the board',
+    'fix-action reading-answer-board',
+    put,
   );
-  button.setAttribute('type', 'button');
-  button.addEventListener('click', put);
   const notes = [
     `The parts and paths ${source}'s answer key quotes${sizedFor ? `, at the ${formatNumber(sizedFor)} daily users it states, with copies added until they hold, even on the worst day` : ''}.`,
     ...(wired.length
@@ -285,7 +276,7 @@ export function answerBoardSection({
   ];
   return section('The answer on the board', [
     ...notes.map((note) => element('p', 'score-note', note)),
-    button,
+    putButton,
   ]);
 }
 
@@ -297,16 +288,12 @@ function listOf(names: string[]): string {
 
 /** Board only shows on a phone, where a reading covers the board. */
 function boardButton(onBoard: () => void): HTMLElement {
-  const board = element('button', 'secondary-button reading-board', 'Board');
-  board.setAttribute('type', 'button');
-  board.addEventListener('click', onBoard);
+  const board = button('Board', 'secondary-button reading-board', onBoard);
   return board;
 }
 
 function backButton(label: string, onBack: () => void): HTMLElement {
-  const back = element('button', 'secondary-button reading-back', label);
-  back.setAttribute('type', 'button');
-  back.addEventListener('click', onBack);
+  const back = button(label, 'secondary-button reading-back', onBack);
   return back;
 }
 
@@ -345,17 +332,21 @@ export function renderLinkCard(
   frame.title = `${card.title} on ${source.name}`;
   frame.loading = 'lazy';
   frame.referrerPolicy = 'no-referrer';
-  const show = element(
-    'button',
-    'secondary-button reading-frame-toggle',
-    'Show it here',
+  // Their page runs as their own site, kept away from this one's: it can't
+  // navigate this page or open dialogs over it.
+  frame.setAttribute(
+    'sandbox',
+    'allow-scripts allow-same-origin allow-popups allow-forms',
   );
-  show.setAttribute('type', 'button');
-  show.addEventListener('click', () => {
-    if (!frame.src) frame.src = card.url;
-    frame.hidden = !frame.hidden;
-    show.textContent = frame.hidden ? 'Show it here' : 'Hide it';
-  });
+  const show = button(
+    'Show it here',
+    'secondary-button reading-frame-toggle',
+    () => {
+      if (!frame.src) frame.src = safeHref(card.url) ?? 'about:blank';
+      frame.hidden = !frame.hidden;
+      show.textContent = frame.hidden ? 'Show it here' : 'Hide it';
+    },
+  );
   frame.hidden = true;
   children.push(show, frame);
   if (card.answerUrl) {

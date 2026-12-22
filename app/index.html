@@ -36,6 +36,9 @@
           </h1>
           <div class="sidebar-links">
             <button id="help-open" class="help-open" type="button">Help</button>
+            <button id="account-open" class="help-open" type="button">
+              Sign in
+            </button>
             <a
               class="project-link"
               href="https://github.com/JoaoGeraldes/system-design-playground"
@@ -234,36 +237,41 @@
             >Drag or tap<span class="wide-only"> on the board</span></span
           >
         </button>
-        <button
-          id="select-box"
-          class="board-button"
-          type="button"
-          aria-pressed="false"
-          title="Select several: drag a box around them, or hold Shift and drag. Shift- or Cmd-click adds or removes one. Esc cancels."
-          aria-label="Select several"
-        >
-          <svg
-            class="button-icon dashed-icon"
-            viewBox="0 0 16 16"
-            aria-hidden="true"
+        <!-- On phones these two fold into the … menu. -->
+        <div id="more-actions" class="more-actions">
+          <button
+            id="select-box"
+            class="board-button"
+            type="button"
+            aria-pressed="false"
+            title="Select several: drag a box around them, or hold Shift and drag. Shift- or Cmd-click adds or removes one. Esc cancels."
+            aria-label="Select several"
           >
-            <path d="M1.5 5V1.5H5M11 1.5h3.5V5M14.5 11v3.5H11M5 14.5H1.5V11" />
-          </svg>
-          <span class="wide-only">Select</span>
-        </button>
-        <button
-          id="sketch"
-          class="board-button"
-          type="button"
-          aria-pressed="false"
-          title="Sketch: draw freehand over the board with the Apple Pencil, a mouse or a finger. Esc stops."
-          aria-label="Sketch"
-        >
-          <svg class="button-icon" viewBox="0 0 16 16" aria-hidden="true">
-            <path d="M2 14l1-4 8-8 3 3-8 8-4 1zM9.5 3.5l3 3" />
-          </svg>
-          <span class="wide-only">Sketch</span>
-        </button>
+            <svg
+              class="button-icon dashed-icon"
+              viewBox="0 0 16 16"
+              aria-hidden="true"
+            >
+              <path
+                d="M1.5 5V1.5H5M11 1.5h3.5V5M14.5 11v3.5H11M5 14.5H1.5V11"
+              />
+            </svg>
+            <span class="wide-only">Select</span>
+          </button>
+          <button
+            id="sketch"
+            class="board-button"
+            type="button"
+            aria-pressed="false"
+            title="Sketch: draw freehand over the board with the Apple Pencil, a mouse or a finger. Esc stops."
+            aria-label="Sketch"
+          >
+            <svg class="button-icon" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M2 14l1-4 8-8 3 3-8 8-4 1zM9.5 3.5l3 3" />
+            </svg>
+            <span class="wide-only">Sketch</span>
+          </button>
+        </div>
         <button
           id="tidy-up"
           class="board-button"
@@ -278,6 +286,17 @@
             <path d="M5 3.5c3 0 3 4.5 6 4.5M5 12.5c3 0 3-4.5 6-4.5" />
           </svg>
           <span class="wide-only">Tidy up</span>
+        </button>
+        <button
+          id="more-toggle"
+          class="board-button more-toggle"
+          type="button"
+          aria-expanded="false"
+          aria-controls="more-actions"
+          title="More: Select, Sketch"
+          aria-label="More: Select, Sketch"
+        >
+          …
         </button>
       </div>
       <div
@@ -591,6 +610,12 @@
               </li>
               <li><kbd>F</kbd> fits the whole design on screen</li>
               <li>
+                <strong>Select</strong>, or <kbd>Shift</kbd>+drag the empty
+                board, picks several; <kbd>Shift</kbd>/<kbd>⌘</kbd>+click adds
+                one
+              </li>
+              <li><strong>Sketch</strong> draws freehand over the board</li>
+              <li>
                 <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>S</kbd> saves the board as one
                 of your designs
               </li>
@@ -612,6 +637,7 @@
               <li>
                 <kbd>Esc</kbd> deselects, cancels drawing and closes menus
               </li>
+              <li><kbd>?</kbd> opens Help, where everything is explained</li>
             </ul>
           </section>
         </div>
@@ -769,6 +795,17 @@
           ×
         </button>
         <div id="library-content" class="nutshell-content"></div>
+      </article>
+      <article id="account" class="nutshell account" hidden>
+        <button
+          id="account-close"
+          class="icon-button"
+          type="button"
+          aria-label="Back to the board"
+        >
+          ×
+        </button>
+        <div id="account-content" class="nutshell-content"></div>
       </article>
       <article id="help" class="nutshell help" hidden>
         <button

@@ -57,6 +57,18 @@ test('a client, a server and a database work', () => {
   );
 });
 
+test('one server is still flagged when small, but called a fine way to start', () => {
+  const nodes = { user: 'client', web: 'app-server', db: 'sql-database' };
+  const cables = ['user>web', 'web>db'];
+  const small = checkFlow(board(nodes, cables, 1_000)).issues[0];
+  const big = checkFlow(board(nodes, cables, 1_000_000)).issues.find((issue) =>
+    issue.title.includes('single point'),
+  )!;
+  assert.match(small.title, /single point of failure/);
+  assert.match(small.why, /fine way to start/);
+  assert.doesNotMatch(big.why, /fine way to start/);
+});
+
 test('an overloaded server fails, naming it and what to try', () => {
   const report = checkFlow(
     board(

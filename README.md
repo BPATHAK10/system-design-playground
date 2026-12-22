@@ -27,14 +27,19 @@ Or, with only Docker installed:
 docker compose -f compose.dev.yaml up    # the same dev server, with hot reload
 ```
 
-It is also reachable from a phone on the same Wi-Fi at
-`http://<this computer's IP>:5173/app/` (on a Mac: `ipconfig getifaddr en0`).
+It answers this computer only. To try it from a phone on the same Wi-Fi,
+start it with `DEV_BIND=0.0.0.0 docker compose -f compose.dev.yaml up` (or
+`npm run dev -- --host`) and open `http://<this computer's IP>:5173/app/` (on
+a Mac: `ipconfig getifaddr en0`). Anyone on that Wi-Fi can then use the dev
+server and read your personal readings (never the database, backups or
+`.env`), so only do it on a network you trust and stop it when you're done.
 
 ### The Library: questions and readings
 
 **Library** (under _In a nutshell_) lists interview questions and readings by
 source. A reading opens full page, with **← Library** to go back. A question
-opens beside an empty board (the board you had is one Undo away), and reveals
+opens on its own board, saved as you go: empty the first time, when Undo
+brings in the board you had to start from. It reveals
 its answer one step at a time, only when asked. **Full screen** and **Side by
 side** switch how a question sits beside the board, and the choice is kept.
 Each has **My notes**, kept with your data.
@@ -93,7 +98,7 @@ them. Linked questions use the keys of readings that answer the same question
 | Change the worlds of the Map                  | Edit `src/content/worlds.json`: levels are lesson boards or Library readings, bosses have answer keys           |
 | Change the landing page                       | `index.html` and `src/landing/`                                                                                 |
 | Change the help page                          | Edit `src/content/help.json`                                                                                    |
-| Publish                                       | Build and run the Docker image (see _Publishing_)                                                               |
+| Run it on a server                            | `make setup`, then `make deploy` (see _Running it on your home server_)                                         |
 
 ## Where things live
 
@@ -106,6 +111,8 @@ them. Linked questions use the keys of readings that answer the same question
 | `src/simulation/` | How busy things get, and what to try      |
 | `src/board/`      | The canvas: drawing, camera, snapping     |
 | `src/ui/`         | Panels, menus and drawers                 |
+| `server/`         | The API for accounts and data             |
+| `deploy/`         | nginx and the Makefile's longer jobs      |
 | `tests/`          | One test file per source file             |
 
 Imports run one way: content and model ← simulation ← board and UI. Board
@@ -162,8 +169,8 @@ npm run sdp -- export-terraform board.json --target aws
 npm run sdp -- import-terraform ./infra
 ```
 
-With Docker: `docker build -t system-design . && docker run -p 8080:80 system-design`
-serves the app; `docker build --target cli -t sdp .` makes the command-line tool.
+With Docker, `docker build --target cli -t sdp .` makes the command-line tool;
+to run the site, see _Running it on your home server_.
 
 ## Help
 
@@ -187,8 +194,8 @@ Levels and bosses from personal copies only count where those copies exist.
 
 Practice is the app as it is: every aid on. Each **Check my design** on a
 question with a key is saved as a practice attempt. **Start exam** (on a
-question with a key; 45 minutes by default) clears the board, one Undo away,
-and hides hints, Fix, the flow check, the score, the estimates' working, the
+question with a key; 45 minutes by default) starts on a clean board (the
+practice board stays saved with the question) and hides hints, Fix, the flow check, the score, the estimates' working, the
 answer steps, the Library and the Map until **Submit**. When time runs out it
 submits by itself. The result (`src/simulation/exam.ts`) needs a grade of B or
 better and 7 in 10 of the key's checks right (close numbers count half),
@@ -196,22 +203,34 @@ including any traffic the question states; a pass on a boss clears it and
 opens the next world. Either way the answer steps unlock. **Your attempts**
 lists every attempt at the question, and compares any two side by side.
 
-## Your data: notes, rules and progress
+## Your data and accounts
 
-Everything you write or reveal is saved in the browser at once, and synced to
-a small API that keeps it in one SQLite file (`server/`, Node's built-in
-`node:sqlite`, no dependencies). A sync sends what changed and gets back
-everything; the newer change to each item wins, so a laptop and a phone stay
-in step. With no API (stopped, offline, or a plain static build) nothing is
-lost: it syncs next time. **Your data** in the sidebar shows where things
-stand, and **Export my data** / **Import my data** save and merge a JSON copy.
+Everything you write or reveal is saved in the browser at once, so the app
+works offline and without an account. **Sign in** (top of the sidebar, or
+`app/#account`) syncs it to your account on a small API (`server/`, Node's
+built-in `node:sqlite`, no dependencies): a sync sends what changed and gets
+back everything that account holds, the newer change to each item winning,
+so a laptop, phone and iPad stay in step. What you did as a guest joins your
+account when you sign up or in; signing out syncs, then clears the browser's
+copy. **Your data** in the sidebar shows where things stand, and **Export my
+data** / **Import my data** save and merge a JSON copy.
 
+- **Accounts** are an email and a password, stored as a salted scrypt hash.
+  Making one shows a **recovery code** once, the only way to reset a
+  forgotten password (nothing sends email); using it gives a new one.
+  Sessions are an HttpOnly, SameSite cookie for 30 days. Ten wrong tries on
+  an account in 15 minutes (or 50 from one address) are turned away for a
+  while, and requests from other sites are refused.
+- **Each account's data is kept apart** (`user_items`). Data synced before
+  accounts existed goes to the account whose email is `OWNER_EMAIL`.
 - `docker compose -f compose.dev.yaml up` runs the API beside the dev server;
-  its data is a Docker volume, kept by `down` and removed by `down -v`.
+  its data is a Docker volume, kept by `down` and removed by `down -v`. Put
+  `OWNER_EMAIL=you@example.com` in a `.env` file beside it (git ignores it).
 - Without Docker: `npm run api` (data in `data/sdp.sqlite`), then
   `API_URL=http://localhost:8787 npm run dev`.
 
-The API has no login of its own: keep it behind one (see _Publishing_).
+Keep the whole site behind Cloudflare Access (an invite list) until it's
+meant to be public (see _Running it on your home server_).
 
 ## How the simulation works
 
@@ -356,8 +375,144 @@ npm test                           # all
 node --test tests/load.test.ts     # one file
 ```
 
-## Publishing
+## Running it on your home server
 
-The site is served from the root of its domain by the Docker image (see
-_Export, import and the command line_). Pull requests and pushes to `main` run
-the checks in `.github/workflows/check.yml`.
+`compose.yaml` runs three small containers: **web** (nginx: the built site,
+with `/api` passed on), **api** (Node and SQLite, nothing else) and
+**tunnel** (Cloudflare's connector). No port is opened on the server:
+visitors come in through Cloudflare, which asks them to sign in first
+(Cloudflare Access), so only people you invite reach the site. In the app,
+each of them then makes an account or stays a guest.
+
+It needs Docker with Compose, `make`, and a domain on Cloudflare. `make` on
+its own lists every command.
+
+### The first time
+
+1. Clone the repository on the server and run `make setup`: it makes `.env`
+   (git and Docker builds ignore it).
+2. In Cloudflare **Zero Trust → Networks → Tunnels**, create a tunnel
+   (Cloudflared), choose Docker, and copy the token (the long string after
+   `--token`) into `.env` as `TUNNEL_TOKEN`.
+3. In the tunnel's **Public hostname** tab, add your subdomain (for example
+   `system-design.example.com`) with service **HTTP** and URL `web:8080`.
+4. In **Zero Trust → Access → Applications**, add a **Self-hosted**
+   application for the same hostname, with a policy that allows the emails
+   of the people you invite, yours first. One-time PIN, Access's default
+   login method, works with no other setup. Keep the policy's action
+   **Allow** with an **Include → Emails** list: never add a Bypass or
+   Everyone rule.
+5. Set `OWNER_EMAIL` in `.env` to the email you sign in to Access with, and
+   turn on the token check: `CF_ACCESS_TEAM_DOMAIN` (Zero Trust → Settings →
+   Custom pages, like `myteam.cloudflareaccess.com`) and `CF_ACCESS_AUD`
+   (Access → Applications → your app → Overview → Application Audience
+   (AUD) Tag). The API then refuses any request without Access's signed
+   token, so nothing that gets around Access is let in, and each person's
+   app account is the email they signed in to Access with. Without these,
+   nobody gets the personal readings.
+6. From your laptop, copy your personal readings across, if you have them:
+   `make send-content HOST=me@server`.
+7. On the server, run `make deploy`. Open your subdomain: Cloudflare asks you
+   to sign in, then the site opens. Sign up in the app with `OWNER_EMAIL` to
+   take the data kept before there were accounts.
+
+To invite someone, add their email to the Access policy. To stop someone,
+take it off; their app data stays until you remove it. `make users` lists
+the accounts.
+
+### Day to day
+
+| Command                        | What it does                                                         |
+| ------------------------------ | -------------------------------------------------------------------- |
+| `git pull`, then `make deploy` | Brings in changes: builds, restarts, waits until healthy             |
+| `make status`                  | Containers, health, memory, image sizes, data and backups            |
+| `make logs` / `SERVICE=api`    | Follows the logs                                                     |
+| `make users`                   | Lists the accounts, with when each was made and how much each holds  |
+| `make update`                  | Newer nginx, Node and tunnel images, rebuilt and restarted (monthly) |
+| `make prune`                   | Frees the disk: this site's old images and Docker's build cache      |
+| `make down` / `make up`        | Stops and starts the site without building; data is kept             |
+| `make check`                   | Types, formatting and tests, in a container                          |
+
+### Backups
+
+`make backup` saves everyone's data to `backups/sdp-<date and time>.sqlite.gz`.
+It's a consistent copy, safe while people use the site, and only the newest
+`BACKUP_KEEP` (14) are kept. To make one every night, add this with
+`crontab -e` (with your own path):
+
+```sh
+0 3 * * * cd ~/system-design-playground && make backup >> backups/cron.log 2>&1
+```
+
+Copy `backups/` to another disk now and then: a backup on the same disk
+won't survive that disk. `.env` is the only other file worth keeping.
+
+`make restore FILE=backups/<name>.sqlite.gz` checks the file first, backs up
+the current data, swaps the file in and restarts the API. To bring your dev
+server's data across, run `make backup ENV=dev` on your laptop, copy the file
+to the server's `backups/`, and restore it there.
+
+### On a small server
+
+- Each container has a memory cap in `compose.yaml` (web 32 MB, api 128 MB,
+  tunnel 128 MB) and Node's heap is held to 48 MB. Their logs are capped at
+  3 MB each.
+- The images are small: nginx's slim build with the site, and Node with its
+  package managers removed.
+- If building on the server is too slow or takes too much memory,
+  `make ship HOST=me@server` builds on your laptop, loads the images on the
+  server over SSH and starts them there with `make up` (the repository must
+  be cloned there, in `DIR`, `system-design-playground` by default). It
+  builds for `linux/amd64`: add `PLATFORM=linux/arm64` for a Raspberry Pi.
+
+### Already running a tunnel?
+
+Leave `COMPOSE_PROFILES` empty in `.env`, and give the site a port that only
+the server itself can reach in a `compose.override.yaml` beside
+`compose.yaml` (Compose reads it, git ignores it):
+
+```yaml
+services:
+  web:
+    ports: ['127.0.0.1:8080:8080']
+```
+
+Then point your tunnel's public hostname at `http://localhost:8080`, behind
+an Access application as in step 4.
+
+### What keeps it safe
+
+- **Only invited people reach it.** Cloudflare Access is in front of
+  everything and nothing listens on the server. With `CF_ACCESS_TEAM_DOMAIN`
+  and `CF_ACCESS_AUD` set, the API also checks Access's signed token on every
+  request (`server/access.ts`), so a misrouted tunnel or a request that gets
+  around Access is refused, and the email it names can't be made up. The
+  plain email header Access also adds is never trusted.
+- **Each person only ever reaches their own account:** behind Access, an app
+  account is the email signed in to Access, so nobody can make, guess at or
+  lock out someone else's, and a copied cookie is useless to anyone else.
+  Each account holds at most 10 MB, so nobody fills the server.
+- **Accounts:** passwords are salted scrypt hashes; sessions are random
+  tokens stored only as hashes, in an HttpOnly, SameSite=Strict, Secure
+  cookie; requests from other sites are refused. Wrong passwords (also when
+  changing one), recovery codes and new accounts are limited per account and
+  per address, and nginx limits each visitor's requests on top.
+- **The browser:** a strict Content Security Policy (scripts only from this
+  site) and the usual security headers (`deploy/security-headers.conf`), so
+  injected script can't run; links and frames from copied pages only ever
+  open web pages, and files under `/readings/` and `/private-content/`
+  opened on their own run no script at all.
+- **The personal readings** in `public/private-content/` are never in git or
+  an image. nginx hands them out only after the API confirms that the
+  signed-in Access email is `OWNER_EMAIL`; everyone else sees the Library
+  without them.
+- **The containers** can't change their own files, run without root, without
+  Linux capabilities and with a process limit; the build runs no package
+  install scripts, and `.env` is readable by you alone.
+- **Keep it updated:** `make update` monthly (newer nginx, Node and tunnel),
+  and `npm audit` when you change dependencies.
+- The lessons are João Geraldes's work: ask him for a license before
+  anything here goes public.
+
+Pull requests and pushes to `main` run the checks in
+`.github/workflows/check.yml`.

@@ -37,6 +37,10 @@ test('unknown entities are left as they are', () => {
   assert.equal(decodeEntities('&madeup; &amp;'), '&madeup; &');
 });
 
+test('a number beyond Unicode is left as written instead of failing', () => {
+  assert.equal(decodeEntities('&#99999999; &#x41;'), '&#99999999; A');
+});
+
 test('a ">" inside a quoted attribute does not end the tag', () => {
   const [img] = parseHtml('<img alt="a > b" src="x">') as HtmlElement[];
   assert.equal(img.attrs.alt, 'a > b');

@@ -85,6 +85,40 @@ test('a redundancy rule names the copies that are alone', () => {
   assert.deepEqual(alone.nodeIds, [id('app')]);
 });
 
+test('a redundancy rule counts only parts that traffic reaches', () => {
+  const rule: Rule = {
+    id: 'db',
+    type: 'redundant',
+    kind: 'sql-database',
+    says: 'The database has a copy.',
+  };
+  const loose = board(
+    { users: 'client', app: 'app-server', db: 'sql-database' },
+    ['users>app'],
+  );
+  assert.equal(checkRule(loose.design, rule).verdict, 'wrong');
+  assert.match(checkRule(loose.design, rule).detail, /No traffic reaches/);
+});
+
+test('a redundancy rule checks workers behind a queue too', () => {
+  const rule: Rule = {
+    id: 'workers',
+    type: 'redundant',
+    kind: 'worker',
+    says: 'More than one worker.',
+  };
+  const nodes = { users: 'client', app: 'app-server', q: 'queue' };
+  const one = board({ ...nodes, w: 'worker' }, ['users>app', 'app>q', 'q>w']);
+  const two = board({ ...nodes, w: 'worker', v: 'worker' }, [
+    'users>app',
+    'app>q',
+    'q>w',
+    'q>v',
+  ]);
+  assert.equal(checkRule(one.design, rule).verdict, 'wrong');
+  assert.equal(checkRule(two.design, rule).verdict, 'right');
+});
+
 test('a traffic rule checks the stated users, not the board’s own', () => {
   const rule = (users: number): Rule => ({
     id: 'traffic',

@@ -8,6 +8,7 @@ import {
   DATA_PATH,
   MESSAGING,
   offTheRequestPath,
+  primariesAndReplicas,
   READ_SHARE,
   SPLITTERS,
   type LoadReport,
@@ -153,11 +154,13 @@ export function planTrip(
       (a, b) => Number(b === 'cache') - Number(a === 'cache'),
     );
     let cached = false;
+    // As in the load model: writes go to a primary, reads to its replicas.
+    const { primaries, replicas } = primariesAndReplicas(design, targets);
+    const forThisRequest = read ? replicas : primaries;
     for (const calledKind of kinds) {
-      const to = working(
-        id,
-        pick(targets.filter((other) => kindOf(other) === calledKind)),
-      );
+      const ofKind = targets.filter((other) => kindOf(other) === calledKind);
+      const split = ofKind.filter((other) => forThisRequest.includes(other));
+      const to = working(id, pick(split.length > 0 ? split : ofKind));
       if (MESSAGING.has(calledKind)) {
         // Only actions hand work on; the request doesn't wait for it.
         if (!read) {

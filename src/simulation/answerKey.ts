@@ -3,7 +3,7 @@ import type { Design } from '../model/design.ts';
 import { judge, parseGuess, type Verdict } from './estimate.ts';
 import { formatNumber } from './format.ts';
 import { AVERAGE_DAY, WORST_DAY, computeLoad, describeUsers } from './load.ts';
-import { singlePointsOfFailure } from './score.ts';
+import { reachedByTraffic, withoutCopy } from './score.ts';
 
 /** Where in its reading a rule comes from, word for word. */
 export interface Citation {
@@ -175,9 +175,17 @@ export function checkRule(design: Design, rule: Rule, typed = ''): RuleResult {
           `There's no ${labelOf(rule.kind)} on the board.`,
         );
       }
-      const alone = singlePointsOfFailure(design).filter(
+      // Only parts traffic reaches count: an unconnected one proves nothing.
+      const used = [...reachedByTraffic(design)].filter(
         (id) => design.getNode(id).kind === rule.kind,
       );
+      if (used.length === 0) {
+        return result(
+          'wrong',
+          `No traffic reaches the ${labelOf(rule.kind)}: connect it.`,
+        );
+      }
+      const alone = withoutCopy(design, used);
       return alone.length === 0
         ? result(
             'right',

@@ -4,7 +4,7 @@ import type { Block, Inline, Reading } from './article.ts';
  * Words that point at a kind of component on the board. Drafting looks for
  * them; a person decides what each mention really means.
  */
-export const KIND_WORDS: [kind: string, pattern: RegExp][] = [
+const KIND_WORDS: [kind: string, pattern: RegExp][] = [
   ['load-balancer', /\bload[- ]balanc/i],
   ['cdn', /\bCDNs?\b|content delivery network/i],
   ['cache', /\bcach(e|es|ed|ing)\b|\bRedis\b|\bMemcached\b/i],
@@ -41,7 +41,7 @@ const SERVICE = /\b(?:[A-Z]?[a-z]+[ -]){1,3}[Ss]ervices?\b/g;
 const runText = (content: Inline[]) => content.map((run) => run.text).join('');
 
 /** The plain text of each block, one string per paragraph, item or row. */
-export function blockTexts(blocks: Block[]): string[] {
+function blockTexts(blocks: Block[]): string[] {
   return blocks.flatMap((block) => {
     switch (block.type) {
       case 'heading':

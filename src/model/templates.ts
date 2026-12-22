@@ -61,6 +61,10 @@ export function validateTemplate(template: Template): string[] {
     if (copies !== undefined && !(Number.isInteger(copies) && copies >= 1)) {
       problems.push(`Node "${node.id}" needs a whole number of copies`);
     }
+    // No users, or fewer than none, leaves traffic meaningless (0 ÷ 0).
+    if (node.users !== undefined && !(node.users > 0)) {
+      problems.push(`Node "${node.id}" needs more than 0 users`);
+    }
   }
 
   for (const [i, stroke] of (template.sketches ?? []).entries()) {
@@ -160,10 +164,13 @@ export function toTemplate(design: Design): Template {
     title: 'My design',
     summary: '',
     lesson: { problem: '', why: [], takeaways: [] },
-    groups: design.groups,
+    // Copies, so a later change on the board never alters what was saved.
+    groups: structuredClone(design.groups),
     nodes,
     cables,
-    ...(design.sketches.length > 0 ? { sketches: design.sketches } : {}),
+    ...(design.sketches.length > 0
+      ? { sketches: structuredClone(design.sketches) }
+      : {}),
   };
 }
 
@@ -184,9 +191,13 @@ export function parseBoard(
   if (!isRecord(data) || !Array.isArray(data.nodes)) {
     return { error: 'It isn\'t a board: a board file has a "nodes" list.' };
   }
-  const { nodes, cables = [], groups = [] } = data;
-  if (!Array.isArray(cables) || !Array.isArray(groups)) {
-    return { error: 'Its "cables" and "groups" must be lists.' };
+  const { nodes, cables = [], groups = [], sketches = [] } = data;
+  if (
+    !Array.isArray(cables) ||
+    !Array.isArray(groups) ||
+    !Array.isArray(sketches)
+  ) {
+    return { error: 'Its "cables", "groups" and "sketches" must be lists.' };
   }
 
   const badNode = nodes.findIndex(
@@ -237,6 +248,7 @@ export function parseBoard(
     groups: groups as Group[],
     nodes: nodes as TemplateNode[],
     cables: cables as TemplateCable[],
+    ...(sketches.length > 0 ? { sketches: sketches as Stroke[] } : {}),
   };
   const [first, ...more] = validateTemplate(board);
   if (first) {

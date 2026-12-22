@@ -31,6 +31,22 @@ test('AWS resources become components, with users added in front', () => {
   ]);
 });
 
+test('odd resource names are read, and a longer name is not a shorter one', () => {
+  const { board } = imported(`
+    resource "aws_instance" "web" {}
+    resource "aws_instance" "web-2" {}
+    resource "aws_instance" "a(b" {}
+    resource "aws_lb" "front" {
+      target = aws_instance.web-2.id
+    }
+  `);
+  const front = board.nodes.find((node) => node.kind === 'load-balancer')!;
+  const fromFront = board.cables.filter((cable) =>
+    cable.from.startsWith(`${front.id}.`),
+  );
+  assert.equal(fromFront.length, 1);
+});
+
 test('a resource that refers to another becomes a cable to it', () => {
   const { board } = imported(`
     resource "aws_db_instance" "main" {}

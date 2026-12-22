@@ -119,6 +119,28 @@ test('a write skips the cache and hands work to the queue without waiting', () =
   ]);
 });
 
+test('writes go to the primary database and reads to its replica', () => {
+  const { design, id } = board(
+    {
+      users: 'client',
+      app: 'app-server',
+      primary: 'sql-database',
+      replica: 'sql-database',
+    },
+    ['users>app', 'app>primary', 'app>replica', 'primary>replica'],
+  );
+  const reached = (random: () => number) =>
+    planTrip(worldOf(design), id('users'), random).legs.flatMap((leg) =>
+      leg.type === 'travel' && !leg.back && leg.from === id('app')
+        ? [leg.to]
+        : [],
+    );
+  for (const pick of [0, 0.99]) {
+    assert.deepEqual(reached(sequence(READ, pick)), [id('replica')]);
+    assert.deepEqual(reached(sequence(WRITE, pick)), [id('primary')]);
+  }
+});
+
 test('a part that is down drops every request that reaches it', () => {
   const { design, id } = board({ users: 'client', app: 'app-server' }, [
     'users>app',

@@ -1,4 +1,3 @@
-import { findKind } from '../content/components.ts';
 import type { Design } from '../model/design.ts';
 import { COSTS } from '../simulation/cost.ts';
 import {
@@ -11,7 +10,7 @@ import { formatDollars, formatMs } from '../simulation/format.ts';
 import { takeSnapshot, type Snapshot } from '../simulation/compare.ts';
 import { compareTable } from './compareTable.ts';
 import type { Grade, ScoreReport } from '../simulation/score.ts';
-import { element, foldOnPressOutside, section } from './dom.ts';
+import { button, element, foldOnPressOutside, section } from './dom.ts';
 
 const GRADE_TONE: Record<Grade, string> = {
   A: 'fine',
@@ -51,10 +50,7 @@ export function createScorePanel(
   foldOnPressOutside(panel);
 
   const showMeButton = (nodeId: string) => {
-    const button = element('button', 'fix-action', 'Show me');
-    button.setAttribute('type', 'button');
-    button.addEventListener('click', () => showMe(nodeId));
-    return button;
+    return button('Show me', 'fix-action', () => showMe(nodeId));
   };
 
   type Slot = 'a' | 'b';
@@ -100,10 +96,7 @@ export function createScorePanel(
     const tone = GRADE_TONE[report.grade];
     letter.textContent = report.grade;
     letter.className = `score-letter status-${tone}`;
-    const nameOf = (id: string) => {
-      const node = design.getNode(id);
-      return node.label ?? findKind(node.kind).label;
-    };
+    const nameOf = (id: string) => design.nameOf(id);
 
     const dimensions = element('ul', 'score-dimensions');
     for (const dimension of report.dimensions) {
@@ -123,6 +116,9 @@ export function createScorePanel(
         );
         if (deduction.nodeId) line.append(' ', showMeButton(deduction.nodeId));
         item.append(line);
+      }
+      if (dimension.note) {
+        item.append(element('p', 'score-note', dimension.note));
       }
       dimensions.append(item);
     }
@@ -180,14 +176,13 @@ function compareSection(
   for (const slot of ['a', 'b'] as const) {
     const name = slot.toUpperCase();
     const saved = snapshots[slot];
-    const button = element(
-      'button',
-      'secondary-button',
-      saved ? `Replace ${name} (${saved.takenAt})` : `Save as ${name}`,
+    actions.append(
+      button(
+        saved ? `Replace ${name} (${saved.takenAt})` : `Save as ${name}`,
+        'secondary-button',
+        () => save(slot),
+      ),
     );
-    button.setAttribute('type', 'button');
-    button.addEventListener('click', () => save(slot));
-    actions.append(button);
   }
   const content: HTMLElement[] = [
     element(
@@ -212,9 +207,7 @@ function compareSection(
     );
   }
   if (a || b) {
-    const clear = element('button', 'secondary-button', 'Forget both');
-    clear.setAttribute('type', 'button');
-    clear.addEventListener('click', forget);
+    const clear = button('Forget both', 'secondary-button', forget);
     content.push(clear);
   }
   return section('Compare', content);

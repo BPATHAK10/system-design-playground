@@ -1,5 +1,5 @@
 import type { ConnectionAdvice } from '../simulation/connections.ts';
-import { element, section } from './dom.ts';
+import { button, element, section } from './dom.ts';
 
 export interface AdviceActions {
   /** Turns the cable round, so its traffic runs the other way. */
@@ -17,12 +17,8 @@ export interface Advice {
   hide(): void;
 }
 
-function button(text: string, onClick: () => void): HTMLElement {
-  const created = element('button', 'fix-action', text);
-  created.setAttribute('type', 'button');
-  created.addEventListener('click', onClick);
-  return created;
-}
+const action = (text: string, onClick: () => void) =>
+  button(text, 'fix-action', onClick);
 
 /** A card over the board that explains what's wrong and what to try. */
 export function createAdvice(card: HTMLElement): Advice {
@@ -48,18 +44,18 @@ export function createAdvice(card: HTMLElement): Advice {
       const buttons = element('div', 'advice-buttons');
       if (advice.flip) {
         buttons.append(
-          button('Flip the cable', () => {
+          action('Flip the cable', () => {
             actions.flipCable();
             hide();
           }),
         );
       }
       buttons.append(
-        button('Remove it', () => {
+        action('Remove it', () => {
           actions.removeCable();
           hide();
         }),
-        button('Keep it anyway', hide),
+        action('Keep it anyway', hide),
       );
       open(
         element('p', 'eyebrow status-busy', 'Check this connection'),

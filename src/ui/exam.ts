@@ -12,7 +12,7 @@ import {
 } from '../simulation/exam.ts';
 import { answerField, resultItem } from './checkPanel.ts';
 import { compareTable } from './compareTable.ts';
-import { element, section } from './dom.ts';
+import { button, element, keepKeysIn, section } from './dom.ts';
 
 export interface ExamState {
   readingId: string;
@@ -34,7 +34,7 @@ export function startExamControl(
       element(
         'p',
         'score-note',
-        `🔒 This boss's world is still locked. Clear a boss of World ${lockedUntil} to take its exam; practise it here any time.`,
+        `🔒 Clear a boss of World ${lockedUntil} to take this exam. Practise it here any time.`,
       ),
     ]);
   }
@@ -45,16 +45,16 @@ export function startExamControl(
     option.selected = minutes === EXAM_MINUTES;
     length.append(option);
   }
-  const go = element('button', 'fix-action exam-start', 'Start exam');
-  go.setAttribute('type', 'button');
-  go.addEventListener('click', () => start(Number(length.value)));
+  const go = button('Start exam', 'fix-action exam-start', () =>
+    start(Number(length.value)),
+  );
   const row = element('div', 'exam-controls');
   row.append(length, go);
   return section('Exam', [
     element(
       'p',
       'score-note',
-      `${isBoss ? 'A boss: clear it with a B or better and 7 in 10 checks right, including any stated traffic, to open the next world. ' : ''}The board is cleared, and hints, Fix, the flow check, the score and the answer stay hidden until you submit. Your notes stay.`,
+      `${isBoss ? 'A B or better and 7 in 10 checks right (stated traffic included) clears this boss and opens the next world. ' : ''}The exam starts on a clean board and hides hints, Fix, the checks, the score and the answer until you submit.`,
     ),
     row,
   ]);
@@ -69,7 +69,7 @@ export function examQuestions(
   const onBoard = key.rules.length - asked.length;
   const form = element('div', 'check-set');
   // Typing must not reach the board's shortcuts.
-  form.addEventListener('keydown', (event) => event.stopPropagation());
+  keepKeysIn(form);
   form.append(
     element(
       'p',
@@ -193,12 +193,8 @@ export function createExamBar(
 ) {
   const title = element('span', 'exam-title');
   const clock = element('strong', 'exam-clock');
-  const send = element('button', 'fix-action', 'Submit');
-  send.setAttribute('type', 'button');
-  send.addEventListener('click', submit);
-  const stop = element('button', 'secondary-button', 'Give up');
-  stop.setAttribute('type', 'button');
-  stop.addEventListener('click', quit);
+  const send = button('Submit', 'fix-action', submit);
+  const stop = button('Give up', 'secondary-button', quit);
   bar.replaceChildren(title, clock, send, stop);
   let ticking: number | undefined;
 
@@ -217,8 +213,9 @@ export function createExamBar(
           submit();
         }
       };
-      tick();
+      // Started before the first tick, which may submit and stop it.
       ticking = window.setInterval(tick, 1000);
+      tick();
     },
     hide(): void {
       bar.hidden = true;

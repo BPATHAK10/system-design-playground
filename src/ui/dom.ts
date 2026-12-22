@@ -36,3 +36,20 @@ export function foldOnPressOutside(
     { capture: true },
   );
 }
+
+/** A plain button (never a form's submit) that does `onClick` when pressed. */
+export function button(
+  text: string,
+  className: string,
+  onClick: () => void,
+): HTMLButtonElement {
+  const created = element('button', className, text) as HTMLButtonElement;
+  created.type = 'button';
+  created.addEventListener('click', onClick);
+  return created;
+}
+
+/** Keys typed in `field` stay there, away from the board's shortcuts. */
+export function keepKeysIn(field: HTMLElement): void {
+  field.addEventListener('keydown', (event) => event.stopPropagation());
+}

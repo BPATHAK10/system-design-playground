@@ -7,10 +7,12 @@ import {
   AVERAGE_DAY,
   BUSY_AT,
   DATABASES,
+  SMALL_SCALE,
   MESSAGING,
   offTheRequestPath,
   WORST_DAY,
   computeLoad,
+  dailyUsers,
   requestRoutes,
   type Health,
   type LoadReport,
@@ -33,6 +35,8 @@ export interface Dimension {
   /** 0 to 10: 10 minus the deductions. */
   score: number;
   deductions: Deduction[];
+  /** Context for the points lost, when the number alone would mislead. */
+  note?: string;
 }
 
 export type Grade = 'A' | 'B' | 'C' | 'D';
@@ -78,10 +82,7 @@ export function computeScore(design: Design): ScoreReport | null {
   if (average.latency.size === 0) return null;
   const worst = day(WORST_DAY);
   const cost = computeCost(design, average.load);
-  const nameOf = (id: string) => {
-    const node = design.getNode(id);
-    return node.label ?? findKind(node.kind).label;
-  };
+  const nameOf = (id: string) => design.nameOf(id);
 
   const dimensions: Dimension[] = [
     {
@@ -101,12 +102,13 @@ export function computeScore(design: Design): ScoreReport | null {
       label: 'Reliability',
       question: 'Does it survive one machine failing?',
       ...scored(reliability(design, nameOf)),
+      ...smallScaleNote(design),
     },
     {
       id: 'cost',
       label: 'Cost',
       question: 'Does it pay only for what it needs?',
-      ...scored(spare(design, worst.load, nameOf)),
+      ...scored(spare(design, worst.load)),
     },
     {
       id: 'operability',
@@ -124,6 +126,15 @@ export function computeScore(design: Design): ScoreReport | null {
     average,
     worst,
     cost,
+  };
+}
+
+/** Lost reliability points are still lost, but early on they can wait. */
+function smallScaleNote(design: Design): { note?: string } {
+  if (singlePointsOfFailure(design).length === 0) return {};
+  if (dailyUsers(design) >= SMALL_SCALE) return {};
+  return {
+    note: 'Under 100,000 daily users, one of each is a fine way to start. These points are about what happens when a machine fails: add copies when an outage would hurt.',
   };
 }
 
@@ -231,17 +242,38 @@ function waitedOn(design: Design): Set<string> {
   return seen;
 }
 
+/** Every component a client's requests reach, behind queues too. */
+export function reachedByTraffic(design: Design): Set<string> {
+  const { clients, forward } = requestRoutes(design);
+  const seen = new Set<string>();
+  const stack = clients.flatMap((client) => forward(client.id));
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    stack.push(...forward(id));
+  }
+  return seen;
+}
+
 /**
  * Single points of failure: components users wait on with no copy to take
- * over. A copy is another of the same kind that the same caller also uses,
- * or, for a database, one it copies its changes to or from. Managed
- * services keep their own copies.
+ * over.
  */
 export function singlePointsOfFailure(design: Design): string[] {
+  return withoutCopy(design, waitedOn(design));
+}
+
+/**
+ * Those of `ids` with no copy to take over if one fails. A copy is another
+ * of the same kind that the same caller also uses, or, for a database, one
+ * it copies its changes to or from. Managed services keep their own copies.
+ */
+export function withoutCopy(design: Design, ids: Iterable<string>): string[] {
   const { forward } = requestRoutes(design);
   const sameKind = (a: string, b: string) =>
     a !== b && design.getNode(a).kind === design.getNode(b).kind;
-  return [...waitedOn(design)].filter((id) => {
+  return [...ids].filter((id) => {
     const node = design.getNode(id);
     const { kind } = node;
     if (NOT_YOURS.has(kind) || findKind(kind).redundant) return false;
@@ -279,11 +311,7 @@ function reliability(
  * Copies paid for by the hour beyond what the worst day needs, keeping one
  * spare for failures (none for managed services, which keep their own).
  */
-function spare(
-  design: Design,
-  worst: LoadReport,
-  nameOf: (id: string) => string,
-): Deduction[] {
+function spare(design: Design, worst: LoadReport): Deduction[] {
   const { forward } = requestRoutes(design);
   const deductions: Deduction[] = [];
   const counted = new Set<string>();

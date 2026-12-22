@@ -8,7 +8,7 @@ import {
   type Rule,
   type RuleResult,
 } from '../simulation/answerKey.ts';
-import { element, section } from './dom.ts';
+import { button, element, keepKeysIn, section } from './dom.ts';
 import { readItem, writeItem } from './userStore.ts';
 
 const MARK: Record<RuleResult['verdict'], string> = {
@@ -22,13 +22,6 @@ const MARK: Record<RuleResult['verdict'], string> = {
 const loadOwnRules = (id: string) => readItem<Rule[]>(`rules:${id}`) ?? [];
 const saveOwnRules = (id: string, rules: Rule[]) =>
   writeItem(`rules:${id}`, rules.length ? rules : null);
-
-function button(text: string, className: string, onClick: () => void) {
-  const b = element('button', className, text);
-  b.setAttribute('type', 'button');
-  b.addEventListener('click', onClick);
-  return b;
-}
 
 function kindSelect(name: string): HTMLSelectElement {
   const select = document.createElement('select');
@@ -173,7 +166,7 @@ function ruleEditor(onAdd: (rule: Rule) => string[]): HTMLElement {
   showFields();
 
   // Typing must not reach the board's shortcuts.
-  form.addEventListener('keydown', (event) => event.stopPropagation());
+  keepKeysIn(form);
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     const value = (name: string) =>
@@ -257,11 +250,17 @@ export function checkSection({
   ownerId: string;
   design: Design;
   showMe: (nodeIds: string[]) => void;
-  /** Told what was typed each time the design is checked. */
+  /** Told what was typed for the first key each time the design is checked. */
   onCheck?: (typed: ReadonlyMap<string, string>) => void;
 }): HTMLElement {
   const wrapper = element('div', 'check');
-  const typed = new Map<string, string>();
+  // What was typed, per answer key: two sources reuse rule ids such as
+  // "writes" with different answers.
+  const typedBySet = new Map<string, Map<string, string>>();
+  const typedFor = (title: string) => {
+    if (!typedBySet.has(title)) typedBySet.set(title, new Map());
+    return typedBySet.get(title)!;
+  };
   let ownRules = loadOwnRules(ownerId);
   let checked = false;
 
@@ -297,10 +296,10 @@ export function checkSection({
           'score-note',
           `${board} ${board === 1 ? 'check' : 'checks'} on your board, ${asked.length} to answer here.`,
         ),
-        ...asked.map((rule) => answerField(rule, typed)),
+        ...asked.map((rule) => answerField(rule, typedFor(set.title))),
       );
       if (checked) {
-        const results = checkRules(design, set.rules, typed);
+        const results = checkRules(design, set.rules, typedFor(set.title));
         const right = results.filter((r) => r.verdict === 'right').length;
         block.append(
           element(
@@ -335,7 +334,7 @@ export function checkSection({
           () => {
             checked = true;
             render();
-            onCheck?.(typed);
+            onCheck?.(typedFor(sets[0].title));
           },
         ),
       );

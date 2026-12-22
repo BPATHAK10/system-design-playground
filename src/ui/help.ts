@@ -1,13 +1,13 @@
 import content from '../content/help.json' with { type: 'json' };
 import { matchesFilter } from '../content/library.ts';
-import { element } from './dom.ts';
+import { button, element, keepKeysIn } from './dom.ts';
 
 /** What a guide's Try it button opens: a board, or a page of the app. */
 export interface HelpTry {
   label: string;
   /** A lesson board's id; '' for a blank board. */
   board?: string;
-  page?: 'map' | 'library' | 'nutshell';
+  page?: 'map' | 'library' | 'nutshell' | 'account';
 }
 
 export interface HelpGuide {
@@ -47,7 +47,7 @@ export function renderHelp(
   search.className = 'library-filter';
   search.placeholder = 'Search help: exam, sync, copies, Pencil…';
   search.setAttribute('aria-label', 'Search help');
-  search.addEventListener('keydown', (event) => event.stopPropagation());
+  keepKeysIn(search);
 
   const contents = element('ol', 'help-contents');
   const guides = HELP.guides.map((guide) => {
@@ -58,18 +58,11 @@ export function renderHelp(
     section.append(element('h3', '', guide.title), list);
     if (guide.try) {
       const target = guide.try;
-      const button = element(
-        'button',
-        'secondary-button help-try',
-        target.label,
+      section.append(
+        button(target.label, 'secondary-button help-try', () => tryIt(target)),
       );
-      button.setAttribute('type', 'button');
-      button.addEventListener('click', () => tryIt(target));
-      section.append(button);
     }
-    const link = element('button', 'help-contents-link', guide.title);
-    link.setAttribute('type', 'button');
-    link.addEventListener('click', () =>
+    const link = button(guide.title, 'help-contents-link', () =>
       section.scrollIntoView({ behavior: 'smooth', block: 'start' }),
     );
     const item = element('li');

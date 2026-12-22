@@ -169,8 +169,11 @@ function references(
   const found: string[] = [];
   for (const [key, id] of nodeOf) {
     if (key === self) continue;
-    if (new RegExp(`\\b${key.replace('.', '\\.')}\\b`).test(body))
+    // A name may hold any character, and `-` continues it (web-2 is not web).
+    const escaped = key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (new RegExp(`(?<![\\w-])${escaped}(?![\\w-])`).test(body)) {
       found.push(id);
+    }
   }
   return found;
 }

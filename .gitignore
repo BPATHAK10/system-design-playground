@@ -5,3 +5,9 @@ public/private-content
 # The API's SQLite file when run outside Docker (npm run api). Only the
 # top-level folder: src/content/components/data holds components.
 /data
+# Settings for Docker Compose, such as OWNER_EMAIL.
+.env
+# Backups of the site's data (make backup).
+/backups
+# Your own changes to compose.yaml, such as a port for a tunnel you already run.
+compose.override.yaml

@@ -1,8 +1,14 @@
-import { findKind } from '../content/components.ts';
 import type { Design } from '../model/design.ts';
 import { adviseConnection } from './connections.ts';
 import { fixesFor } from './fixes.ts';
-import { AVERAGE_DAY, computeLoad, type Scenario } from './load.ts';
+import {
+  AVERAGE_DAY,
+  DATABASES,
+  SMALL_SCALE,
+  computeLoad,
+  dailyUsers,
+  type Scenario,
+} from './load.ts';
 
 export interface FlowIssue {
   /**
@@ -35,13 +41,8 @@ export function flowStatus(report: FlowReport): FlowStatus {
   return 'ok';
 }
 
-const DATA_KINDS = new Set([
-  'sql-database',
-  'nosql-database',
-  'object-storage',
-  'graph-database',
-  'data-warehouse',
-]);
+// Anything that keeps data: every database, and files in object storage.
+const DATA_KINDS = new Set([...DATABASES, 'object-storage']);
 
 /** Checks whether a design works for the day being simulated, and why not. */
 export function checkFlow(
@@ -49,10 +50,7 @@ export function checkFlow(
   scenario: Scenario = AVERAGE_DAY,
 ): FlowReport {
   const issues: FlowIssue[] = [];
-  const nameOf = (id: string) => {
-    const node = design.getNode(id);
-    return node.label ?? findKind(node.kind).label;
-  };
+  const nameOf = (id: string) => design.nameOf(id);
   const clients = design.nodes.filter((node) => node.kind === 'client');
 
   if (clients.length === 0) {
@@ -173,7 +171,10 @@ export function checkFlow(
     issues.push({
       level: 'suggestion',
       title: 'One server is a single point of failure',
-      why: 'If it breaks, everything stops, and it can only grow so big.',
+      why:
+        (scenario.totalUsers ?? dailyUsers(design)) < SMALL_SCALE
+          ? 'If it breaks, everything stops. At this size one server is a fine way to start: add a copy when an outage would hurt.'
+          : 'If it breaks, everything stops, and it can only grow so big.',
       fix: 'Add a copy of the server behind a load balancer.',
       nodeId: servers[0],
     });

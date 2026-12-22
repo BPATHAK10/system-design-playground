@@ -20,9 +20,7 @@ export function renderDesigns(
   },
 ): void {
   if (designs.length === 0) {
-    list.replaceChildren(
-      element('li', 'file-hint', 'No designs yet: name this board to keep it.'),
-    );
+    list.replaceChildren(element('li', 'file-hint', 'No designs yet.'));
     return;
   }
   list.replaceChildren(

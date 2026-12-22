@@ -252,6 +252,39 @@ test('a sketch travels with the board when exported and loaded', () => {
   assert.equal('sketches' in toTemplate(new Design()), false);
 });
 
+test('a sketch survives a board file exported and imported again', () => {
+  const design = new Design();
+  loadTemplate(design, tinyTemplate());
+  design.sketches.push({
+    points: [1, 2, 0.5, 30, 40, 1],
+    color: '#fff',
+    width: 3,
+  });
+  const result = parseBoard(JSON.stringify(toTemplate(design)), 'board.json');
+  assert.ok('board' in result);
+  assert.deepEqual(result.board.sketches, design.sketches);
+});
+
+test('a saved board is a copy: later changes on the board leave it alone', () => {
+  const design = new Design();
+  loadTemplate(design, tinyTemplate());
+  design.sketches.push({ points: [1, 2, 0.5], color: '#fff', width: 3 });
+  const saved = toTemplate(design);
+  design.sketches[0].points.push(9, 9, 1);
+  design.groups.push({ label: 'Later', x: 0, y: 0, width: 10, height: 10 });
+  assert.equal(saved.sketches![0].points.length, 3);
+  assert.deepEqual(saved.groups, []);
+});
+
+test('a client needs more than 0 users', () => {
+  const problems = validateTemplate(
+    tinyTemplate({
+      nodes: [{ id: 'client', kind: 'client', users: 0, x: 0, y: 0 }],
+    }),
+  );
+  assert.ok(problems.includes('Node "client" needs more than 0 users'));
+});
+
 test('a sketch that is not a list of points is refused', () => {
   const bad = tinyTemplate({
     sketches: [{ points: [1, 2], color: '#fff', width: 3 }],

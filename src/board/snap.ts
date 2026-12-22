@@ -9,7 +9,7 @@ import { distance, type Point } from '../model/geometry.ts';
 
 export const PORT_RADIUS = 6;
 const PORT_GRAB_RADIUS = 12;
-export const SNAP_RADIUS = 44;
+const SNAP_RADIUS = 44;
 
 type PortFilter = (port: PortRef) => boolean;
 

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   changedSince,
   exportFile,
+  fitsOnServer,
   mergeItems,
   readExport,
   readItems,
@@ -40,12 +41,31 @@ test('items from outside must have keys, times and modest values', () => {
     a: item('x', 1),
   });
   assert.equal(readItems([]), null);
-  assert.equal(readItems({ a: { value: 'x' } }), null);
-  assert.equal(readItems({ '': { value: 'x', updatedAt: 1 } }), null);
-  assert.equal(
-    readItems({ a: { value: 'x'.repeat(MAX_VALUE_LENGTH), updatedAt: 1 } }),
-    null,
+  assert.equal(readItems('not items'), null);
+});
+
+test('a bad item is left out, keeping the rest', () => {
+  const huge = 'x'.repeat(MAX_VALUE_LENGTH);
+  const good = { value: 'kept', updatedAt: 1 };
+  // As a request body arrives: "__proto__" is then a key like any other.
+  const input = JSON.parse(
+    JSON.stringify({
+      good,
+      noTime: { value: 'x' },
+      '': { value: 'x', updatedAt: 1 },
+      huge: { value: huge, updatedAt: 1 },
+    }).replace('{', '{"__proto__":{"value":"x","updatedAt":1},'),
   );
+  const read = readItems(input);
+  assert.deepEqual(read, { good: item('kept', 1) });
+  assert.equal(Object.getPrototypeOf(read), Object.prototype);
+});
+
+test('what this browser kept is read back however big it is', () => {
+  const huge = 'x'.repeat(MAX_VALUE_LENGTH);
+  const read = readItems({ board: { value: huge, updatedAt: 1 } }, Infinity);
+  assert.equal(read?.board.value, huge);
+  assert.equal(fitsOnServer(read!.board), false);
 });
 
 test('an exported file reads back as the same items', () => {

@@ -3,7 +3,7 @@ import {
   type FlowReport,
   type FlowStatus,
 } from '../simulation/flowCheck.ts';
-import { element, foldOnPressOutside, section } from './dom.ts';
+import { button, element, foldOnPressOutside, section } from './dom.ts';
 
 const ICONS: Record<FlowStatus, { svg: string; label: string }> = {
   error: {
@@ -22,13 +22,6 @@ const ICONS: Record<FlowStatus, { svg: string; label: string }> = {
     label: 'Everything works',
     svg: '<circle cx="12" cy="12" r="10" fill="currentColor"/><path d="M7 12.5l3.5 3.5L17 9" stroke="#121212" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
   },
-};
-
-const SUMMARY: Record<FlowStatus, string> = {
-  error: "It doesn't work yet",
-  warning: 'It works, but something is off',
-  suggestion: 'It works, and could be better',
-  ok: 'It works',
 };
 
 function icon(status: FlowStatus): HTMLElement {
@@ -80,10 +73,7 @@ export function createFlowPanel(
         );
         const { nodeId } = issue;
         if (nodeId) {
-          const button = element('button', 'fix-action', 'Show me');
-          button.setAttribute('type', 'button');
-          button.addEventListener('click', () => showMe(nodeId));
-          item.append(button);
+          item.append(button('Show me', 'fix-action', () => showMe(nodeId)));
         }
         list.append(item);
       }

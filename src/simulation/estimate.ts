@@ -75,10 +75,7 @@ export function estimateQuestions(
   const scenario = worstDay ? WORST_DAY : AVERAGE_DAY;
   const day = worstDay ? report.worst : report.average;
   const dayName = worstDay ? 'worst day' : 'average day';
-  const nameOf = (id: string) => {
-    const node = design.getNode(id);
-    return node.label ?? findKind(node.kind).label;
-  };
+  const nameOf = (id: string) => design.nameOf(id);
   // The biggest client is the one the questions are about.
   const client = [...day.latency.keys()]
     .map((id) => design.getNode(id))

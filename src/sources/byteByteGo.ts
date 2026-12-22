@@ -1,7 +1,7 @@
 import { toBlocks, toSections, type Block, type Section } from './article.ts';
 import { findElement, parseHtml, textOf } from './html.ts';
 
-export const SITE = 'https://bytebytego.com';
+const SITE = 'https://bytebytego.com';
 export const COURSE = {
   title: 'System Design Interview',
   author: 'Alex Xu',

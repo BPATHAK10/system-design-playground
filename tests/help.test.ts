@@ -33,7 +33,10 @@ test('every Try it opens a board or page that exists', () => {
     if (target.board !== undefined) {
       assert.ok(target.board === '' || boardIds.includes(target.board), id);
     } else {
-      assert.ok(['map', 'library', 'nutshell'].includes(target.page!), id);
+      assert.ok(
+        ['map', 'library', 'nutshell', 'account'].includes(target.page!),
+        id,
+      );
     }
   }
 });

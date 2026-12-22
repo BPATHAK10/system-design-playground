@@ -40,7 +40,7 @@ export interface Shelf extends Omit<LibrarySource, 'items'> {
  * The folders readings are served from: what's committed to the repository,
  * then personal copies, which only exist where they were fetched.
  */
-export const READING_FOLDERS = ['readings/', 'private-content/'];
+const READING_FOLDERS = ['readings/', 'private-content/'];
 
 /**
  * Everything there is to read, from each folder's index. A folder with no

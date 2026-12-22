@@ -227,6 +227,12 @@ export class Design {
     else delete node.copies;
   }
 
+  /** What a component is called: its own label, or its kind's. */
+  nameOf(id: string): string {
+    const node = this.getNode(id);
+    return node.label ?? findKind(node.kind).label;
+  }
+
   getNode(id: string): DesignNode {
     const node = this.nodes.find((candidate) => candidate.id === id);
     if (!node) throw new Error(`Unknown node: ${id}`);

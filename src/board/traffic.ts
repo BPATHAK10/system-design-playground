@@ -7,7 +7,6 @@ import {
   type TripWorld,
 } from '../simulation/requests.ts';
 
-export const SPEEDS = [0.25, 0.5, 1, 2, 4];
 /** How far Step moves the traffic on, in seconds. */
 export const STEP_SECONDS = 0.25;
 /** How long a dropped request's ✕ stays, fading. */
