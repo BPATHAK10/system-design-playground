@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  formatAge,
   formatDollars,
   formatMs,
   formatNumber,
@@ -40,4 +41,12 @@ test('counts round to whole numbers once they reach 10', () => {
     '579',
     '1,736',
   ]);
+});
+
+test('how long ago reads in words, from just now to days', () => {
+  assert.equal(formatAge(20_000), 'just now');
+  assert.equal(formatAge(5 * 60_000), '5 min ago');
+  assert.equal(formatAge(3 * 3_600_000), '3 h ago');
+  assert.equal(formatAge(26 * 3_600_000), 'yesterday');
+  assert.equal(formatAge(3 * 86_400_000), '3 days ago');
 });

@@ -4,9 +4,11 @@ import { test } from 'node:test';
 import { REPO_URL } from '../src/landing/github.ts';
 
 const landing = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-const linkedBoards = [...landing.matchAll(/href="app\/#([\w-]+)"/g)].map(
-  ([, id]) => id,
-);
+// The Map, the Library and In a nutshell open over the board, not as one.
+const PAGES = ['map', 'library', 'nutshell'];
+const linkedBoards = [...landing.matchAll(/href="app\/#([\w-]+)"/g)]
+  .map(([, id]) => id)
+  .filter((id) => !PAGES.includes(id));
 
 const boardFolders = [
   '../src/content/templates/',
@@ -27,4 +29,8 @@ test('every board the landing page links to exists', () => {
 test('the landing page credits the project it is built on', () => {
   assert.ok(landing.includes(REPO_URL));
   assert.match(landing, /Built on/);
+});
+
+test('the landing page goes straight to the Map, the Library and In a nutshell', () => {
+  for (const page of PAGES) assert.ok(landing.includes(`href="app/#${page}"`));
 });

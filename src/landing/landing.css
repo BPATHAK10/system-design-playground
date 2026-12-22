@@ -128,6 +128,28 @@ h1 {
   padding: 8px 14px;
 }
 
+.site-nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+}
+
+.site-nav a:not(.button) {
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.site-nav a:not(.button):hover {
+  color: var(--text);
+}
+
+.jump {
+  margin-top: 18px;
+  color: var(--muted);
+  font-size: var(--text-ui);
+}
+
 /* The scene: a small system in 3D, with its story told underneath. */
 .scene {
   margin: 0;
@@ -233,8 +255,8 @@ h3 {
 }
 
 @media (max-width: 600px) {
-  /* The hero's own buttons are right below. */
-  .site-header .button {
+  /* The hero's own buttons and links are right below. */
+  .site-nav {
     display: none;
   }
 

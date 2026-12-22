@@ -16,6 +16,17 @@
   </head>
   <body>
     <aside id="sidebar" class="sidebar">
+      <div
+        id="sidebar-resizer"
+        class="sidebar-resizer"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the sidebar"
+        aria-valuemin="220"
+        aria-valuemax="480"
+        tabindex="0"
+        title="Drag to resize · double-click to reset"
+      ></div>
       <header class="sidebar-header">
         <div class="sidebar-title">
           <h1>
@@ -82,6 +93,27 @@
         <p class="toggle-hint">
           10× the traffic for a moment: a viral post, a TV ad.
         </p>
+        <details id="my-designs" class="file-options">
+          <summary>My designs</summary>
+          <form id="save-design" class="save-design">
+            <input
+              id="design-name"
+              type="text"
+              maxlength="60"
+              placeholder="Name this board"
+              aria-label="Design name"
+            />
+            <button
+              id="save-design-button"
+              type="submit"
+              class="secondary-button"
+            >
+              Save
+            </button>
+          </form>
+          <p id="design-status" class="file-hint"></p>
+          <ul id="design-list" class="design-list"></ul>
+        </details>
         <details class="file-options">
           <summary>Export &amp; import</summary>
           <div class="file-actions" role="group" aria-label="Board file">
@@ -554,6 +586,11 @@
                 <kbd>Drag</kbd> the empty board to pan · <kbd>Scroll</kbd> to
                 zoom
               </li>
+              <li><kbd>F</kbd> fits the whole design on screen</li>
+              <li>
+                <kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>S</kbd> saves the board as one
+                of your designs
+              </li>
             </ul>
           </section>
           <section>
@@ -579,7 +616,12 @@
       <div class="zoom-controls" role="toolbar" aria-label="Zoom">
         <button type="button" data-zoom="in" aria-label="Zoom in">＋</button>
         <button type="button" data-zoom="out" aria-label="Zoom out">−</button>
-        <button type="button" data-zoom="fit" aria-label="Fit the design">
+        <button
+          type="button"
+          data-zoom="fit"
+          aria-label="Fit to screen"
+          title="Fit to screen (F)"
+        >
           ⤢
         </button>
       </div>

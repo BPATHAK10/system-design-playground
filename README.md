@@ -119,6 +119,14 @@ several components, and Shift- or Cmd-click adds or removes one: Delete
 removes them all and dragging one moves them all, each as one Undo. A
 component's drawer lists the Library readings that name it or its examples.
 
+**My designs** (in the sidebar) saves the board under a name, and Start from
+lists your designs above the lessons; ⌘/Ctrl+S saves too. A design you open
+saves itself as you work, and so does each question's board, kept apart from
+any exam on it, so you can leave and come back. The blank board comes back
+after a reload. Saved boards sync like the rest of your data (`design:…` and
+`board:…` items). **F**, or ⤢ beside the board, fits the whole design on
+screen. Drag the sidebar's edge to resize it; a double-click resets it.
+
 **On an iPad**, the sidebar slides in from ☰ and the drawer stays on the
 right, so the board keeps most of the screen; zoom buttons sit at the side.
 With an **Apple Pencil**, the Pencil edits precisely (drag parts, draw

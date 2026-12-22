@@ -100,6 +100,7 @@ import {
 import type { AnswerKey } from './simulation/answerKey.ts';
 import {
   keyUrl,
+  LINK_SOURCES,
   loadLibrary,
   readingsAbout,
   type LinkCard,
@@ -127,6 +128,20 @@ import {
   toTemplate,
   type Template,
 } from './model/templates.ts';
+import {
+  boardText,
+  designKey,
+  examBoardKey,
+  freeName,
+  newDesignId,
+  questionBoardKey,
+  savedDesigns,
+  SCRATCH_KEY,
+  type SavedBoard,
+  type SavedDesign,
+} from './model/myDesigns.ts';
+import { renderDesigns } from './ui/myDesigns.ts';
+import { formatAge } from './simulation/format.ts';
 
 type Gesture =
   | { type: 'idle' }
@@ -195,6 +210,15 @@ const tidyUpButton = document.querySelector<HTMLElement>('#tidy-up')!;
 const addGroupButton = document.querySelector<HTMLElement>('#add-group')!;
 const selectBoxButton = document.querySelector<HTMLElement>('#select-box')!;
 const sketchButton = document.querySelector<HTMLElement>('#sketch')!;
+const myDesigns = document.querySelector<HTMLDetailsElement>('#my-designs')!;
+const saveDesignForm = document.querySelector<HTMLFormElement>('#save-design')!;
+const designNameInput =
+  document.querySelector<HTMLInputElement>('#design-name')!;
+const saveDesignButton = document.querySelector<HTMLElement>(
+  '#save-design-button',
+)!;
+const designStatus = document.querySelector<HTMLElement>('#design-status')!;
+const designList = document.querySelector<HTMLElement>('#design-list')!;
 const sketchBar = document.querySelector<HTMLElement>('#sketch-bar')!;
 const pickedBar = document.querySelector<HTMLElement>('#picked-bar')!;
 const pickedCount = document.querySelector<HTMLElement>('#picked-count')!;
@@ -296,6 +320,8 @@ const ERROR_TOAST_MS = 10000;
 const LONG_PRESS_MS = 500;
 // Pointer travel (screen pixels) that turns a press into a drag.
 const DRAG_SLOP = 6;
+// How often the board saves itself, when it has changed.
+const AUTOSAVE_MS = 1500;
 // Touches this soon after the Pencil lifts are taken for a resting palm.
 const PALM_MS = 500;
 // A finger is wider than a mouse pointer or a Pencil tip.
@@ -350,6 +376,21 @@ let penSeen = false;
 let penDown = false;
 let penLiftedAt = -Infinity;
 const ignoredPointers = new Set<number>();
+
+/**
+ * Whose board is on screen, so it can save itself as you work: a question's,
+ * an exam's, one of your designs, or the blank board's. Lesson boards reset
+ * when reopened, so they aren't saved unless you name them.
+ */
+type BoardOwner =
+  | { type: 'question'; id: string }
+  | { type: 'exam'; id: string }
+  | { type: 'design'; id: string }
+  | { type: 'scratch' }
+  | { type: 'lesson' };
+let owner: BoardOwner = { type: 'scratch' };
+// What the board held when it was last saved or opened.
+let savedText = '';
 let gesture: Gesture = { type: 'idle' };
 // Every pointer pressed on the board, by id, in client pixels, so a
 // second finger turns the press into a pinch.
@@ -407,6 +448,8 @@ let usersPickerFor: string | null = null;
 let copiesPickerFor: string | null = null;
 // Whether the message's button undoes (or just dismisses the message).
 let toastUndoes = false;
+// What Undo on the toast does, when it isn't undoing the board.
+let toastUndoAction: (() => void) | null = null;
 // While on, pressing the board draws a new group instead.
 let groupMode = false;
 // Where the pointer last pressed on the board (world units), so a wheel
@@ -685,7 +728,306 @@ window.addEventListener('popstate', () => {
     return;
   }
   setNutshellOpen(false);
+  if (hash === 'map') return setMapOpen(true);
+  if (hash === 'library') return setLibraryOpen(true);
+  // Questions and designs keep their own boards.
+  if (hash.startsWith('design:')) {
+    const id = hash.slice('design:'.length);
+    if (!(owner.type === 'design' && owner.id === id)) openDesign(id);
+    return;
+  }
+  if (hash.startsWith('q:')) {
+    const id = hash.slice(2);
+    if (!(owner.type === 'question' && owner.id === id)) {
+      void openQuestionById(id);
+    }
+    return;
+  }
   if (hash !== (currentTemplate?.id ?? '')) openTemplate(hash);
+});
+
+function ownerKey(): string | null {
+  if (owner.type === 'question') return questionBoardKey(owner.id);
+  if (owner.type === 'exam') return examBoardKey(owner.id);
+  if (owner.type === 'design') return designKey(owner.id);
+  if (owner.type === 'scratch') return SCRATCH_KEY;
+  return null;
+}
+
+/** Saves the board for whoever it belongs to, if it changed. */
+function autosave(): void {
+  const key = ownerKey();
+  if (!key) return;
+  const board = toTemplate(design);
+  const text = boardText(board);
+  if (text === savedText) return;
+  savedText = text;
+  const savedAt = Date.now();
+  if (owner.type === 'design') {
+    const kept = readItem<SavedDesign>(key);
+    // Deleted on another device: the board goes back to being a scratch.
+    if (!kept) return takeBoard({ type: 'scratch' });
+    writeItem(key, { ...kept, board, savedAt } satisfies SavedDesign);
+  } else {
+    writeItem(key, { savedAt, board } satisfies SavedBoard);
+  }
+  showDesigns();
+}
+window.setInterval(autosave, AUTOSAVE_MS);
+
+/** Before the board is replaced: what's on it is saved where it belongs. */
+function leaveBoard(): void {
+  autosave();
+}
+
+/** After the board is replaced: it now belongs to `next`. */
+function takeBoard(next: BoardOwner): void {
+  owner = next;
+  savedText = boardText(toTemplate(design));
+  if (owner.type === 'design') templateSelect.value = `design:${owner.id}`;
+  showDesigns();
+}
+
+/** Puts a saved board on the board; a damaged one leaves it empty. */
+function loadBoard(board: Template): void {
+  try {
+    loadTemplate(design, board);
+  } catch {
+    design.clear();
+    showToast("That saved board couldn't be read.", { error: true });
+  }
+}
+
+const designsNow = () => savedDesigns(itemsWithPrefix<SavedDesign>('design:'));
+
+/** Saves the board as a new design and says what it was named. */
+function keepAsDesign(name: string): string {
+  const taken = designsNow().map((d) => d.name);
+  const named = freeName(name, taken);
+  writeItem(designKey(newDesignId()), {
+    name: named,
+    savedAt: Date.now(),
+    board: toTemplate(design),
+  } satisfies SavedDesign);
+  showDesigns();
+  return named;
+}
+
+/**
+ * Saves the board under a name. A blank or lesson board then belongs to the
+ * design and saves itself there; a question's board keeps saving to the
+ * question, and the design is a copy.
+ */
+function saveDesign(name: string): void {
+  if (owner.type === 'design') {
+    renameDesign(owner.id, name);
+    return;
+  }
+  const id = newDesignId();
+  const named = freeName(
+    name,
+    designsNow().map((d) => d.name),
+  );
+  writeItem(designKey(id), {
+    name: named,
+    savedAt: Date.now(),
+    board: toTemplate(design),
+  } satisfies SavedDesign);
+  const copy = owner.type === 'question' || owner.type === 'exam';
+  if (!copy) {
+    autosave();
+    owner = { type: 'design', id };
+    savedText = boardText(toTemplate(design));
+    history.replaceState(null, '', `#design:${id}`);
+  }
+  showDesigns();
+  showToast(copy ? `Saved a copy as “${named}”` : `Saved as “${named}”`);
+}
+
+function renameDesign(id: string, name: string): void {
+  const kept = readItem<SavedDesign>(designKey(id));
+  if (!kept || !name.trim() || name.trim() === kept.name) return;
+  const others = designsNow()
+    .filter((d) => d.id !== id)
+    .map((d) => d.name);
+  const named = freeName(name, others);
+  writeItem(designKey(id), { ...kept, name: named });
+  showDesigns();
+  showToast(`Renamed to “${named}”`);
+}
+
+function openDesign(id: string): void {
+  const kept = readItem<SavedDesign>(designKey(id));
+  if (!kept) return;
+  setGroupMode(false);
+  leaveBoard();
+  if (design.nodes.length > 0) undoHistory.record(design);
+  currentTemplate = null;
+  currentSection = null;
+  scene.selection = null;
+  loadBoard(kept.board);
+  takeBoard({ type: 'design', id });
+  presentBoard(`#design:${id}`);
+}
+
+function deleteDesign(id: string): void {
+  const key = designKey(id);
+  const kept = readItem<SavedDesign>(key);
+  if (!kept) return;
+  writeItem(key, null);
+  if (owner.type === 'design' && owner.id === id) {
+    takeBoard({ type: 'scratch' });
+    templateSelect.value = '';
+  }
+  showDesigns();
+  showToast(`Deleted “${kept.name}”`, {
+    onUndo: () => {
+      writeItem(key, kept);
+      showDesigns();
+    },
+  });
+}
+
+/** Cmd/Ctrl+S: a design saves now; anything else opens My designs to name it. */
+function saveShortcut(): void {
+  if (owner.type === 'design') {
+    autosave();
+    showToast('Saved');
+    return;
+  }
+  setMenuOpen(true);
+  myDesigns.open = true;
+  designNameInput.focus();
+}
+
+/** The My designs panel and the designs in Start from, as they are now. */
+function showDesigns(): void {
+  const designs = designsNow();
+  const openId = owner.type === 'design' ? owner.id : null;
+  renderDesigns(designList, designs, {
+    openId,
+    now: Date.now(),
+    onOpen: (id) => {
+      setNutshellOpen(false);
+      openDesign(id);
+    },
+    onDelete: deleteDesign,
+  });
+  const open = designs.find((d) => d.id === openId);
+  if (document.activeElement !== designNameInput) {
+    designNameInput.value = open?.name ?? '';
+  }
+  setText(saveDesignButton, open ? 'Rename' : 'Save');
+  setText(
+    designStatus,
+    open
+      ? `Saves itself as you work, last ${formatAge(Date.now() - open.savedAt)}.`
+      : owner.type === 'question'
+        ? "This question's board saves itself as you go. Save a copy to keep this version too."
+        : owner.type === 'exam'
+          ? 'Your exam board saves itself as you go.'
+          : owner.type === 'lesson'
+            ? 'A lesson board resets when reopened: name it to keep your changes.'
+            : 'This board comes back after a reload. Name it to keep it.',
+  );
+  // Start from lists your designs above the lessons.
+  let group = templateSelect.querySelector<HTMLOptGroupElement>(
+    'optgroup[data-designs]',
+  );
+  if (designs.length === 0) {
+    group?.remove();
+  } else {
+    if (!group) {
+      group = document.createElement('optgroup');
+      group.label = 'My designs';
+      group.dataset.designs = '';
+      // Straight after Blank board, the select's first child.
+      templateSelect.insertBefore(
+        group,
+        templateSelect.firstElementChild?.nextSibling ?? null,
+      );
+    }
+    group.replaceChildren(
+      ...designs.map((d) => new Option(d.name, `design:${d.id}`)),
+    );
+  }
+  if (openId) templateSelect.value = `design:${openId}`;
+}
+
+saveDesignForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  saveDesign(designNameInput.value);
+  designNameInput.blur();
+});
+
+/** A question by its id, from the Library or a linked site's cards. */
+async function openQuestionById(id: string): Promise<void> {
+  shelves ??= loadLibrary(import.meta.env.BASE_URL, fetchJson);
+  const item = (await shelves)
+    .flatMap((shelf) => shelf.items)
+    .find((candidate) => candidate.id === id);
+  if (item) return openReading(item);
+  for (const source of LINK_SOURCES) {
+    const card = source.cards.find((candidate) => candidate.id === id);
+    if (card) return openCard(card, source);
+  }
+}
+
+/** The blank board, as you left it. */
+function openScratch({ quiet = false } = {}): void {
+  const saved = readItem<SavedBoard>(SCRATCH_KEY);
+  currentTemplate = null;
+  currentSection = null;
+  templateSelect.value = '';
+  if (saved) loadBoard(saved.board);
+  takeBoard({ type: 'scratch' });
+  presentBoard('#');
+  if (saved && saved.board.nodes.length > 0 && !quiet) {
+    showToast('Your board is back, as you left it.');
+  }
+}
+
+const isLessonBoard = (id: string) =>
+  SECTIONS.some(({ templates }) => templates.some((t) => t.id === id));
+
+// The sidebar's width, kept on this device: drag its edge, or use the
+// arrow keys on it; a double-click puts it back.
+const SIDEBAR_WIDTH_KEY = 'sdp:sidebar-width';
+const SIDEBAR_WIDTHS = { min: 220, max: 480, normal: 280 };
+const sidebarResizer = document.querySelector<HTMLElement>('#sidebar-resizer')!;
+
+function setSidebarWidth(width: number, remember = true): void {
+  const { min, max } = SIDEBAR_WIDTHS;
+  const clamped = Math.round(Math.min(max, Math.max(min, width)));
+  document.documentElement.style.setProperty('--sidebar-width', `${clamped}px`);
+  sidebarResizer.ariaValueNow = String(clamped);
+  if (remember) localStorage.setItem(SIDEBAR_WIDTH_KEY, String(clamped));
+}
+setSidebarWidth(
+  Number(localStorage.getItem(SIDEBAR_WIDTH_KEY)) || SIDEBAR_WIDTHS.normal,
+  false,
+);
+sidebarResizer.addEventListener('pointerdown', (event) => {
+  sidebarResizer.setPointerCapture(event.pointerId);
+  sidebarResizer.classList.add('resizing');
+});
+sidebarResizer.addEventListener('pointermove', (event) => {
+  if (!sidebarResizer.hasPointerCapture(event.pointerId)) return;
+  setSidebarWidth(event.clientX);
+});
+sidebarResizer.addEventListener('pointerup', () =>
+  sidebarResizer.classList.remove('resizing'),
+);
+sidebarResizer.addEventListener('dblclick', () =>
+  setSidebarWidth(SIDEBAR_WIDTHS.normal),
+);
+sidebarResizer.addEventListener('keydown', (event) => {
+  const step =
+    event.key === 'ArrowRight' ? 16 : event.key === 'ArrowLeft' ? -16 : 0;
+  if (!step) return;
+  event.preventDefault();
+  event.stopPropagation();
+  setSidebarWidth(Number(sidebarResizer.ariaValueNow) + step);
 });
 
 function fillTemplateSelect(): void {
@@ -707,7 +1049,7 @@ function fillTemplateSelect(): void {
  */
 function openTemplate(id: string): void {
   setGroupMode(false);
-  boardFor = null;
+  leaveBoard();
   currentSection =
     SECTIONS.find(({ templates }) =>
       templates.some((candidate) => candidate.id === id),
@@ -728,6 +1070,7 @@ function openTemplate(id: string): void {
     }
     design.clear();
   }
+  takeBoard(currentTemplate ? { type: 'lesson' } : { type: 'scratch' });
   presentBoard(currentTemplate ? `#${id}` : '#');
 }
 
@@ -744,13 +1087,14 @@ function presentBoard(hash: string): void {
 function showImportedBoard(board: Template): void {
   setNutshellOpen(false);
   setGroupMode(false);
-  boardFor = null;
+  leaveBoard();
   undoHistory.record(design);
   currentTemplate = null;
   currentSection = null;
   templateSelect.value = '';
   scene.selection = null;
   loadTemplate(design, board);
+  takeBoard({ type: 'scratch' });
   presentBoard('#');
 }
 
@@ -1057,7 +1401,9 @@ function fitToDesign(): void {
 
 templateSelect.addEventListener('change', () => {
   setNutshellOpen(false);
-  openTemplate(templateSelect.value);
+  const value = templateSelect.value;
+  if (value.startsWith('design:')) openDesign(value.slice('design:'.length));
+  else openTemplate(value);
   templateSelect.blur();
 });
 
@@ -1075,12 +1421,20 @@ menuBackdrop.addEventListener('click', () => setMenuOpen(false));
 function setNutshellOpen(open: boolean): void {
   if (open) setLibraryOpen(false);
   if (open) setReaderOpen(false);
+  const wasOpen = !nutshell.hidden;
   nutshell.hidden = !open;
   nutshellOpenButton.ariaPressed = String(open);
   setMenuOpen(false);
-  const boardHash = currentTemplate ? `#${currentTemplate.id}` : '#';
-  history.replaceState(null, '', open ? '#nutshell' : boardHash);
+  if (open) history.replaceState(null, '', '#nutshell');
+  else if (wasOpen) history.replaceState(null, '', boardHash());
   if (open) nutshell.scrollTop = 0;
+}
+
+/** The board's own address: its question, design or lesson. */
+function boardHash(): string {
+  if (owner.type === 'question') return `#q:${owner.id}`;
+  if (owner.type === 'design') return `#design:${owner.id}`;
+  return currentTemplate ? `#${currentTemplate.id}` : '#';
 }
 nutshellOpenButton.addEventListener('click', () =>
   setNutshellOpen(nutshell.hidden),
@@ -1402,9 +1756,10 @@ const examBar = createExamBar(
 function startExam(minutes: number): void {
   if (currentReading?.type !== 'reading') return;
   const { reading, url } = currentReading;
+  leaveBoard();
   if (design.nodes.length > 0) undoHistory.record(design);
   design.clear();
-  boardFor = reading.id;
+  takeBoard({ type: 'exam', id: reading.id });
   currentTemplate = null;
   currentSection = null;
   templateSelect.value = '';
@@ -1556,6 +1911,11 @@ function answerControl(answer: KeyedAnswer): HTMLElement {
 function putAnswerOnBoard({ key }: KeyedAnswer): void {
   const yours = design.nodes.length > 0 ? computeScore(design) : null;
   if (yours) scorePanel.keep('a', design, yours, 'your board');
+  // Your own board is kept as a design, since the answer saves over it.
+  const kept =
+    design.nodes.length > 0 && currentReading?.type === 'reading'
+      ? keepAsDesign(`${currentReading.reading.title}: my board`)
+      : null;
   undoHistory.record(design);
   setGroupMode(false);
   scene.selection = null;
@@ -1567,33 +1927,44 @@ function putAnswerOnBoard({ key }: KeyedAnswer): void {
   const answer = computeScore(design);
   if (answer) scorePanel.keep('b', design, answer, 'the answer');
   showToast(
-    yours
-      ? 'The answer is on the board. Score → Compare has yours as A.'
+    kept
+      ? `The answer is on the board. Yours is in My designs as “${kept}”, and in Score → Compare as A.`
       : 'The answer is on the board.',
     { undo: true },
   );
 }
 
-// The question the board was last cleared for, so reopening it keeps your
-// work on the board.
-let boardFor: string | null = null;
-
-/** A question starts on an empty board; the old one is one Undo away. */
+/**
+ * A question opens on its own board: the one you left it with, saved as you
+ * went, or an empty one. The board you had is one Undo away.
+ */
 function emptyBoardFor(questionId: string): void {
-  if (boardFor === questionId || examNow()) return;
-  boardFor = questionId;
+  if (owner.type === 'question' && owner.id === questionId) return;
+  if (examNow()) return;
+  leaveBoard();
   setGroupMode(false);
   currentTemplate = null;
   currentSection = null;
   templateSelect.value = '';
   down.clear();
-  if (design.nodes.length > 0 || design.groups.length > 0) {
-    undoHistory.record(design);
-    design.clear();
+  const saved = readItem<SavedBoard>(questionBoardKey(questionId));
+  const hadWork =
+    design.nodes.length > 0 ||
+    design.groups.length > 0 ||
+    design.sketches.length > 0;
+  if (hadWork) undoHistory.record(design);
+  if (saved) loadBoard(saved.board);
+  else design.clear();
+  takeBoard({ type: 'question', id: questionId });
+  presentBoard(`#q:${questionId}`);
+  if (saved && saved.board.nodes.length > 0) {
+    showToast(
+      `Your board for this question is back, from ${formatAge(Date.now() - saved.savedAt)}.`,
+      { undo: hadWork },
+    );
+  } else if (hadWork) {
     showToast('A clean board for this question', { undo: true });
   }
-  history.replaceState(null, '', '#');
-  fitToDesign();
 }
 
 function checkFor(
@@ -1629,7 +2000,16 @@ blankBoardButton.addEventListener('click', () => {
  * A short message at the bottom of the board. Changes offer Undo instead of
  * an "Are you sure?"; errors are red and stay longer, with a Dismiss button.
  */
-function showToast(message: string, { undo = false, error = false } = {}) {
+function showToast(
+  message: string,
+  {
+    undo = false,
+    error = false,
+    onUndo,
+  }: { undo?: boolean; error?: boolean; onUndo?: () => void } = {},
+) {
+  toastUndoAction = onUndo ?? null;
+  if (onUndo) undo = true;
   toastMessage.textContent = message;
   toast.classList.toggle('toast-error', error);
   toast.role = error ? 'alert' : 'status';
@@ -1646,7 +2026,9 @@ function hideToast(): void {
 }
 
 toastAction.addEventListener('click', () => {
-  if (toastUndoes) {
+  if (toastUndoAction) {
+    toastUndoAction();
+  } else if (toastUndoes) {
     undo();
     fitToDesign();
   }
@@ -2696,6 +3078,18 @@ canvas.addEventListener('drop', (event) => {
 window.addEventListener('keydown', (event) => {
   if (event.target instanceof HTMLSelectElement) return;
   const key = event.key.toLowerCase();
+  if ((event.ctrlKey || event.metaKey) && key === 's') {
+    event.preventDefault();
+    saveShortcut();
+    return;
+  }
+  // Typing in a field is typing, never a board shortcut.
+  if (
+    event.target instanceof HTMLInputElement ||
+    event.target instanceof HTMLTextAreaElement
+  ) {
+    return;
+  }
   // The board is hidden behind the Nutshell or Library page: leave it alone.
   if (!nutshell.hidden) {
     if (key === 'escape') setNutshellOpen(false);
@@ -2740,6 +3134,8 @@ window.addEventListener('keydown', (event) => {
     gesture = { type: 'idle' };
   } else if (key === 'delete' || key === 'backspace') {
     deleteSelection();
+  } else if (key === 'f' && !shortcut && !event.altKey) {
+    fitToDesign();
   }
 });
 
@@ -3021,6 +3417,7 @@ function showDataStatus(): void {
 }
 watch((arrived) => {
   showDataStatus();
+  if (arrived) showDesigns();
   if (arrived && !!examNow() !== document.body.classList.contains('exam-on')) {
     void resumeExam();
   }
@@ -3032,6 +3429,11 @@ watch((arrived) => {
   }
 });
 showDataStatus();
+// Before syncing starts, so a last change is saved before it's sent.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) autosave();
+});
+window.addEventListener('pagehide', autosave);
 startSyncing();
 
 /** An exam left running (a reload, another device) carries on. */
@@ -3043,6 +3445,15 @@ async function resumeExam(): Promise<void> {
       currentReading.reading.id !== exam.readingId)
   ) {
     await openReading({ url: exam.readingUrl, title: exam.title });
+  }
+  // The exam's board, as it was when the page was left.
+  if (exam && !(owner.type === 'exam' && owner.id === exam.readingId)) {
+    leaveBoard();
+    const saved = readItem<SavedBoard>(examBoardKey(exam.readingId));
+    if (saved) loadBoard(saved.board);
+    else design.clear();
+    takeBoard({ type: 'exam', id: exam.readingId });
+    presentBoard('#');
   }
   applyExamMode();
 }
@@ -3075,6 +3486,15 @@ importDataInput.addEventListener('change', async () => {
 });
 
 const startHash = decodeURIComponent(location.hash.slice(1));
-openTemplate(startHash);
+const startDesign = startHash.startsWith('design:')
+  ? startHash.slice('design:'.length)
+  : null;
+if (startDesign && readItem(designKey(startDesign))) openDesign(startDesign);
+else if (isLessonBoard(startHash)) openTemplate(startHash);
+else openScratch({ quiet: startHash.startsWith('q:') });
+// The landing page links straight to these.
+if (startHash.startsWith('q:')) void openQuestionById(startHash.slice(2));
 if (startHash === 'nutshell') setNutshellOpen(true);
+if (startHash === 'map') setMapOpen(true);
+if (startHash === 'library') setLibraryOpen(true);
 requestAnimationFrame(frame);

@@ -30,7 +30,12 @@
       <a class="wordmark" href="./"
         ><img src="/logo.svg" alt="" />System Design Playground</a
       >
-      <a class="button button-small" href="app/">Open the playground</a>
+      <nav class="site-nav" aria-label="Go straight to">
+        <a href="app/#map">Map</a>
+        <a href="app/#library">Library</a>
+        <a href="app/#nutshell">In a nutshell</a>
+        <a class="button button-small" href="app/">Open the playground</a>
+      </nav>
     </header>
 
     <main>
@@ -50,6 +55,11 @@
             >
             <a class="button" href="app/">Open a blank board</a>
           </div>
+          <p class="jump">
+            Or go straight to the <a href="app/#map">Map</a>, the
+            <a href="app/#library">Library</a> or
+            <a href="app/#nutshell">In a nutshell</a>.
+          </p>
         </div>
         <figure class="scene">
           <canvas id="scene" aria-hidden="true"></canvas>
@@ -95,7 +105,8 @@
               the board to compare with yours.
             </p>
             <p class="how">
-              Open the Library: a question starts on an empty board beside it.
+              Open the <a href="app/#library">Library</a>: a question starts on
+              an empty board beside it, and keeps it as you go.
             </p>
           </li>
           <li class="beat" style="--color: var(--cat-routing)">
@@ -107,8 +118,8 @@
               your numbers.
             </p>
             <p class="how">
-              Open the Map. Clear a boss with a B or better, and the next world
-              opens.
+              Open the <a href="app/#map">Map</a>. Clear a boss with a B or
+              better, and the next world opens.
             </p>
           </li>
         </ol>
