@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { formatDollars, formatMs } from '../src/ui/scorePanel.ts';
+
+test('times keep enough digits to check by hand', () => {
+  assert.deepEqual([0.01, 0.5, 1.4286, 8.33, 1234.5].map(formatMs), [
+    '0.01 ms',
+    '0.5 ms',
+    '1.4 ms',
+    '8.3 ms',
+    '1,235 ms',
+  ]);
+});
+
+test('dollars show cents only below $100', () => {
+  assert.deepEqual([15.184, 61.98, 1482.4].map(formatDollars), [
+    '$15.18',
+    '$61.98',
+    '$1,482',
+  ]);
+});

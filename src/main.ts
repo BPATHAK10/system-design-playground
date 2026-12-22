@@ -25,9 +25,11 @@ import {
 import { parseTerraform } from './model/terraformImport.ts';
 import { boardToPng } from './board/exportImage.ts';
 import { createFlowPanel } from './ui/flowPanel.ts';
+import { createScorePanel } from './ui/scorePanel.ts';
 import { createAdvice } from './ui/advice.ts';
 import { adviseConnection } from './simulation/connections.ts';
 import { checkFlow } from './simulation/flowCheck.ts';
+import { computeScore } from './simulation/score.ts';
 import { createCableToolbar } from './ui/cableToolbar.ts';
 import { createLabelEditor } from './ui/labelEditor.ts';
 import {
@@ -1353,18 +1355,26 @@ const flowPanel = createFlowPanel(
     scene.openWheel = `node:${id}`;
   },
 );
-// The check reruns only when something it depends on changes.
+const scorePanel = createScorePanel(
+  document.querySelector<HTMLDetailsElement>('#score-panel')!,
+  (id) => {
+    scene.selection = { type: 'node', id };
+    scene.openWheel = `node:${id}`;
+  },
+);
+// The check and the score rerun only when something they depend on changes.
 let checkedFor = '';
 
 function syncFlowPanel(): void {
   const key = JSON.stringify([
-    design.nodes.map(({ id, kind, users }) => [id, kind, users]),
+    design.nodes.map(({ id, kind, users, label }) => [id, kind, users, label]),
     design.cables.map(({ from, to }) => [from.nodeId, to.nodeId]),
     worstToggle.checked,
   ]);
   if (key === checkedFor) return;
   checkedFor = key;
   flowPanel.update(checkFlow(design, scenario()));
+  scorePanel.update(design, computeScore(design), worstToggle.checked);
 }
 
 /** Pulls one end of a cable out; the cable then follows the pointer. */

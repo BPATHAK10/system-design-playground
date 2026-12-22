@@ -1537,11 +1537,134 @@ kbd {
   color: var(--status-fine);
 }
 
+/* Score: its grade letter under the flow check, until unfolded. */
+.score-panel {
+  top: 120px;
+}
+
+/* An unfolded card covers the buttons below it. */
+.flow-panel[open] {
+  z-index: 17;
+}
+
+.score-letter {
+  color: var(--muted);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.score-letter.status-fine {
+  color: var(--status-fine);
+}
+
+.score-letter.status-busy {
+  color: var(--status-busy);
+}
+
+.score-letter.status-over {
+  color: var(--status-over);
+}
+
+.score-dimensions {
+  display: grid;
+  gap: 14px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.score-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.score-row strong {
+  flex: 0 0 7.5em;
+}
+
+.score-bar {
+  flex: 1;
+  height: 8px;
+  border-radius: 4px;
+  background: linear-gradient(
+    to right,
+    var(--color) var(--fill),
+    var(--border) var(--fill)
+  );
+}
+
+.score-value {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.score-question {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+.score-deduction,
+.score-note,
+.score-card p,
+.score-steps {
+  font-size: var(--text-ui);
+}
+
+.score-deduction {
+  margin: 6px 0 0;
+}
+
+.score-points {
+  color: var(--status-over);
+  font-weight: 700;
+}
+
+.score-note {
+  margin: 10px 0 0;
+  color: var(--muted);
+}
+
+.score-card {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-control);
+  border-radius: 8px;
+}
+
+.score-card p {
+  margin: 4px 0 0;
+}
+
+.score-steps {
+  margin: 6px 0 0;
+  padding-left: 1.4em;
+}
+
+.score-costs {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.score-costs li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--border);
+}
+
 /* Out of the drawer's way when it is open on the right. */
 @media (min-width: 721px) {
   .board:has(.drawer:not([hidden])) .flow-panel {
     top: 16px;
     right: calc(var(--drawer-width) + 32px);
+  }
+
+  .board:has(.drawer:not([hidden])) .score-panel {
+    top: 68px;
   }
 }
 

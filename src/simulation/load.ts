@@ -45,18 +45,22 @@ const CDN_HIT_RATE = 0.95;
 export const BUSY_AT = 0.75;
 
 // These send each request to one of the things behind them.
-const SPLITTERS = new Set([
+export const SPLITTERS = new Set([
   'load-balancer',
   'api-gateway',
   'shard-router',
   'dns',
   'queue',
 ]);
-const DATABASES = new Set(['sql-database', 'nosql-database', 'search-index']);
+export const DATABASES = new Set([
+  'sql-database',
+  'nosql-database',
+  'search-index',
+]);
 // Where queries go: the databases, and the router in front of their shards.
-const DATA_PATH = new Set([...DATABASES, 'shard-router']);
+export const DATA_PATH = new Set([...DATABASES, 'shard-router']);
 // Work is handed off when users do something, not when they only look.
-const MESSAGING = new Set(['queue', 'pub-sub', 'stream']);
+export const MESSAGING = new Set(['queue', 'pub-sub', 'stream']);
 
 /**
  * How a client's users are doing: answered fast, slowly, or with errors; or
@@ -116,21 +120,7 @@ export function computeLoad(
   design: Design,
   scenario: Scenario = AVERAGE_DAY,
 ): LoadReport {
-  const isClient = (id: string) => design.getNode(id).kind === 'client';
-  const callees = new Map<string, string[]>();
-  for (const { from, to } of design.cables) {
-    // Clients only send; traffic arriving at one (a reply, an alert) ends.
-    if (isClient(to.nodeId)) continue;
-    const list = callees.get(from.nodeId) ?? [];
-    list.push(to.nodeId);
-    callees.set(from.nodeId, list);
-  }
-
-  const clients = design.nodes.filter((node) => node.kind === 'client');
-  const { order, loops } = forwardOrder(clients, callees);
-  const forward = (from: string) =>
-    (callees.get(from) ?? []).filter((to) => !loops.has(`${from}>${to}`));
-
+  const { clients, order, forward } = requestRoutes(design);
   const arriving = new Map<string, number>();
   // Requests that are all writes: what a primary gets when reads go elsewhere.
   const arrivingWrites = new Map<string, number>();
@@ -190,6 +180,36 @@ export function computeLoad(
     weakestLink.set(client.id, weakest);
   }
   return { nodes, health, weakestLink };
+}
+
+export interface RequestRoutes {
+  clients: DesignNode[];
+  /** Every component clients reach, each after everything that sends to it. */
+  order: string[];
+  /** What a component sends its requests on to. */
+  forward(from: string): string[];
+}
+
+/**
+ * Where requests go: along the cables, from → to. Cables that lead back into
+ * a component already on the way are loops and left out, so nothing is
+ * counted twice.
+ */
+export function requestRoutes(design: Design): RequestRoutes {
+  const isClient = (id: string) => design.getNode(id).kind === 'client';
+  const callees = new Map<string, string[]>();
+  for (const { from, to } of design.cables) {
+    // Clients only send; traffic arriving at one (a reply, an alert) ends.
+    if (isClient(to.nodeId)) continue;
+    const list = callees.get(from.nodeId) ?? [];
+    list.push(to.nodeId);
+    callees.set(from.nodeId, list);
+  }
+  const clients = design.nodes.filter((node) => node.kind === 'client');
+  const { order, loops } = forwardOrder(clients, callees);
+  const forward = (from: string) =>
+    (callees.get(from) ?? []).filter((to) => !loops.has(`${from}>${to}`));
+  return { clients, order, forward };
 }
 
 /** What a component sends on, given what arrives (and how much is writes). */

@@ -47,8 +47,9 @@ images ignore that folder: it must never be published.
 | Change what Fix suggests                      | Edit `src/content/fixes.json`                                                                                   |
 | Change the _In a nutshell_ page               | Edit `src/content/nutshell.json`                                                                                |
 | Change how busy things get                    | `capacity` in a component's JSON, or the rules in `src/simulation/load.ts`                                      |
+| Change a price                                | Edit `src/content/costs.json` (and its `read` date)                                                             |
 | Change the landing page                       | `index.html` and `src/landing/`                                                                                 |
-| Publish                                       | Run the **Deploy to GitHub Pages** workflow by hand (see _Publishing_)                                          |
+| Publish                                       | Build and run the Docker image (see _Publishing_)                                                               |
 
 ## Where things live
 
@@ -105,6 +106,33 @@ Deliberately simple, so every number can be explained:
   behind them can make users wait (_Delayed_) but never gives them errors.
 - _Worst day_ means 3× the traffic and 4 database queries per request.
 
+### Latency, cost and the score
+
+The **Score** button (under the flow check) shows all three.
+
+- **Latency** (`src/simulation/latency.ts`): a component with `capacity` C
+  getting R requests a second takes on average 1 ÷ (C − R) seconds per
+  request: a single queue (M/M/1). Each cable after the first adds 0.5 ms, the
+  primer's "round trip within same datacenter"; the trip from the user's
+  device isn't counted. The slowest request meets the slowest of each set of
+  copies and uses each kind of thing in turn (a cache, then a database). Its
+  p50 adds 0.69× (ln 2) of each average, its p99 4.6× (ln 100). Nobody waits
+  for work behind a queue, for monitoring, or for a database's replicas.
+- **Cost** (`src/content/costs.json`): AWS on-demand prices in US East for the
+  resources the Terraform export creates, read from AWS's public price list.
+  Servers and databases cost by the hour (730 hours a month); pay-per-request
+  services cost by an average day's traffic.
+- **Score** (`src/simulation/score.ts`): five questions, 10 points each, and
+  every lost point says why. _Performance_ is how users fare on both days.
+  _Scalability_ is how many times today's traffic fits before the busiest
+  part is full (4× is full marks: the worst day without getting busy).
+  _Reliability_ loses 3 points per single point of failure: something users
+  wait on with no copy, unless it's a managed service (`"redundant": true` in
+  its JSON). _Cost_ loses 2 per set of hourly-billed copies beyond what the
+  worst day needs plus a spare. _Operability_ needs metrics or logs, then
+  alerting, and loses a point per cable that looks wrong or component nothing
+  reaches. Grades: A from 8, B from 6, C from 4.
+
 ## Content formats
 
 A component (`src/content/components/data/cache.json`, shortened):
@@ -160,10 +188,6 @@ node --test tests/load.test.ts     # one file
 
 ## Publishing
 
-Deploying to GitHub Pages is started by hand: **Actions → Deploy to GitHub
-Pages → Run workflow** runs `npm run check`, builds and deploys
-(`.github/workflows/deploy.yml`). Pushes don't deploy. Pull requests and
-pushes to `main` get the same checks from
-`.github/workflows/check.yml`. One-time setup: **Settings → Pages →
-Source: GitHub Actions**. For a custom domain, set `base` to `'/'` in
-`vite.config.ts` and add the domain to `public/CNAME`.
+The site is served from the root of its domain by the Docker image (see
+_Export, import and the command line_). Pull requests and pushes to `main` run
+the checks in `.github/workflows/check.yml`.

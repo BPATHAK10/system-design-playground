@@ -4,6 +4,7 @@
   "badge": "LB",
   "category": "routing",
   "capacity": 100000,
+  "redundant": true,
   "info": {
     "what": "Spreads incoming requests across several identical servers.",
     "why": "No single server gets overwhelmed, and if one breaks, traffic simply goes to the others.",

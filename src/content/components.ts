@@ -34,6 +34,12 @@ export interface ComponentKind {
    * too busy. Clients have none: they send traffic rather than receive it.
    */
   capacity?: number;
+  /**
+   * A managed service that keeps copies of itself in several availability
+   * zones (as its AWS equivalent does), so one machine failing doesn't take
+   * it down. Everything else needs a second copy on the board for that.
+   */
+  redundant?: boolean;
   info: ComponentInfo;
 }
 

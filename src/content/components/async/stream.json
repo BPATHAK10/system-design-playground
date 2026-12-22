@@ -4,6 +4,7 @@
   "badge": "STR",
   "category": "async",
   "capacity": 100000,
+  "redundant": true,
   "info": {
     "what": "An ordered, durable log of events that many readers can process, and replay, at their own pace.",
     "why": "Suits high volumes of events (clicks, payments, sensor readings) that several systems need to handle, now or later.",

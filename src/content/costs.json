@@ -1,0 +1,103 @@
+{
+  "source": "AWS public price list (pricing.us-east-1.amazonaws.com), US East (N. Virginia), on-demand",
+  "read": "2026-12-21",
+  "note": "Prices for what the Terraform export creates. Data transfer, free tiers and discounts are left out.",
+  "kinds": {
+    "dns": {
+      "resource": "Route 53 hosted zone",
+      "monthly": 0.5,
+      "monthlyNote": "$0.50 a month; browsers remember answers, so queries are left out"
+    },
+    "cdn": {
+      "resource": "CloudFront distribution",
+      "perMillionRequests": 1,
+      "perMillionNote": "$0.0100 per 10,000 HTTPS requests"
+    },
+    "load-balancer": {
+      "resource": "Application Load Balancer",
+      "hourly": 0.0225,
+      "hourlyNote": "$0.0225 an hour; capacity units (LCUs) are left out"
+    },
+    "api-gateway": {
+      "resource": "API Gateway HTTP API",
+      "perMillionRequests": 1,
+      "perMillionNote": "$1 per million requests (first 300 million)"
+    },
+    "websocket-gateway": {
+      "resource": "API Gateway WebSocket API",
+      "perMillionRequests": 1,
+      "perMillionNote": "$1 per million messages; connection minutes are left out"
+    },
+    "app-server": {
+      "resource": "EC2 t3.small, Linux",
+      "hourly": 0.0208,
+      "hourlyNote": "$0.0208 an hour"
+    },
+    "worker": {
+      "resource": "EC2 t3.small, Linux",
+      "hourly": 0.0208,
+      "hourlyNote": "$0.0208 an hour"
+    },
+    "function": {
+      "resource": "Lambda, 128 MB",
+      "perMillionRequests": 0.2021,
+      "perMillionNote": "$0.20 per million requests, plus 1 ms each at 128 MB ($0.0000166667 per GB-second)"
+    },
+    "sql-database": {
+      "resource": "RDS db.t3.medium, PostgreSQL, one zone, 20 GB",
+      "hourly": 0.072,
+      "hourlyNote": "$0.072 an hour",
+      "monthly": 2.3,
+      "monthlyNote": "20 GB of gp2 storage at $0.115 per GB-month"
+    },
+    "nosql-database": {
+      "resource": "DynamoDB, on-demand",
+      "perMillionRequests": 0.225,
+      "perMillionNote": "80% reads at $0.125 and 20% writes at $0.625 per million request units"
+    },
+    "search-index": {
+      "resource": "OpenSearch t3.small.search, 10 GB",
+      "hourly": 0.036,
+      "hourlyNote": "$0.036 an hour",
+      "monthly": 1.22,
+      "monthlyNote": "10 GB of gp3 storage at $0.122 per GB-month"
+    },
+    "cache": {
+      "resource": "ElastiCache cache.t3.micro, Redis",
+      "hourly": 0.017,
+      "hourlyNote": "$0.017 an hour"
+    },
+    "object-storage": {
+      "resource": "S3 bucket",
+      "perMillionRequests": 1.32,
+      "perMillionNote": "80% GETs at $0.40 and 20% PUTs at $5 per million; storage is left out"
+    },
+    "queue": {
+      "resource": "SQS standard queue",
+      "perMillionRequests": 1.2,
+      "perMillionNote": "$0.40 per million requests, 3 per message (send, receive, delete)"
+    },
+    "pub-sub": {
+      "resource": "SNS topic",
+      "perMillionRequests": 0.5,
+      "perMillionNote": "$0.50 per million publishes"
+    },
+    "stream": {
+      "resource": "Kinesis stream, 1 shard",
+      "hourly": 0.015,
+      "hourlyNote": "$0.015 per shard-hour",
+      "perMillionRequests": 0.014,
+      "perMillionNote": "$0.014 per million records of up to 25 KB"
+    },
+    "logs": {
+      "resource": "CloudWatch Logs",
+      "perMillionRequests": 0.5,
+      "perMillionNote": "$0.50 per GB ingested, at an assumed 1 KB of logs per request"
+    },
+    "alerting": {
+      "resource": "SNS topic for alerts",
+      "monthly": 0,
+      "monthlyNote": "alerts are rare, so their messages cost next to nothing"
+    }
+  }
+}
