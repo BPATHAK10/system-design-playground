@@ -8,8 +8,6 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci
 COPY . .
-# Served from the root here, not from the GitHub Pages path.
-ENV BASE_PATH=/
 RUN npm run build
 
 FROM node:22-alpine AS cli
