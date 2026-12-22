@@ -31,6 +31,10 @@
             >About the project ↗</a
           >
         </div>
+        <button id="map-open" class="nutshell-open" type="button">
+          <strong>Map</strong>
+          <span>Worlds, levels and bosses</span>
+        </button>
         <button id="nutshell-open" class="nutshell-open" type="button">
           <strong>In a nutshell</strong>
           <span>The questions to ask before you build</span>
@@ -240,6 +244,11 @@
         <button type="button" data-action="info" aria-pressed="false">
           <span class="radial-content"
             ><span class="radial-icon">ⓘ</span>Info</span
+          >
+        </button>
+        <button type="button" data-action="copies" hidden>
+          <span class="radial-content"
+            ><span class="radial-icon">×n</span>Copies</span
           >
         </button>
         <button type="button" data-action="down" aria-pressed="false" hidden>
@@ -455,6 +464,23 @@
         ></div>
       </div>
       <div
+        id="copies-picker"
+        class="users-picker"
+        role="dialog"
+        aria-labelledby="copies-picker-title"
+        hidden
+      >
+        <p id="copies-picker-title" class="copies-picker-title">
+          How many copies?
+        </p>
+        <div
+          id="copies-options"
+          class="users-options"
+          role="radiogroup"
+          aria-labelledby="copies-picker-title"
+        ></div>
+      </div>
+      <div
         id="advice"
         class="advice"
         role="dialog"
@@ -531,6 +557,17 @@
           ×
         </button>
         <div id="nutshell-content" class="nutshell-content"></div>
+      </article>
+      <article id="map" class="nutshell" hidden>
+        <button
+          id="map-close"
+          class="icon-button"
+          type="button"
+          aria-label="Back to the board"
+        >
+          ×
+        </button>
+        <div id="map-content" class="nutshell-content"></div>
       </article>
       <article id="library" class="nutshell" hidden>
         <button

@@ -2168,3 +2168,55 @@ kbd {
   color: var(--status-over);
   font-size: var(--text-ui);
 }
+
+/* Map: the worlds in order, with progress and what's still locked. */
+.map-world {
+  margin-top: 22px;
+  padding: 18px 20px;
+  border: 1px solid var(--border-control);
+  border-radius: 14px;
+  background: var(--surface-node);
+}
+
+.map-locked {
+  opacity: 0.6;
+}
+
+.map-progress {
+  height: 8px;
+  margin-top: 12px;
+  border-radius: 4px;
+  background: linear-gradient(
+    to right,
+    var(--status-fine) var(--fill),
+    var(--border) var(--fill)
+  );
+}
+
+.map-lock {
+  margin: 10px 0 0;
+  font-size: var(--text-ui);
+}
+
+.library-entry:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.map-cases {
+  margin-top: 22px;
+}
+
+.level-done {
+  margin-top: 18px;
+}
+
+.level-done[aria-pressed='true'] {
+  border-color: var(--status-fine);
+  color: var(--status-fine);
+}
+
+/* The Map, Library and Nutshell pages cover the board, buttons included. */
+.board:has(.nutshell:not([hidden])) .flow-panel {
+  display: none;
+}

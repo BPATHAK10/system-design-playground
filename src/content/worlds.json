@@ -1,0 +1,95 @@
+{
+  "worlds": [
+    {
+      "id": "scale-basics",
+      "title": "Scale basics",
+      "summary": "From one server to many: how to approach a question, what to estimate, and how to stay up.",
+      "levels": [
+        { "reading": "bytebytego/a-framework-for-system-design-interviews" },
+        { "board": "start-simple" },
+        { "board": "hello-world" },
+        { "reading": "bytebytego/back-of-the-envelope-estimation" },
+        { "board": "more-users" },
+        { "board": "too-many-users" },
+        { "board": "stay-up" },
+        { "reading": "bytebytego/scale-from-zero-to-millions-of-users" }
+      ],
+      "bosses": ["primer/scaling-aws"]
+    },
+    {
+      "id": "data",
+      "title": "Data",
+      "summary": "Keeping data fast and safe: caches, replicas, partitions, and what each one costs you.",
+      "levels": [
+        { "board": "database-bottleneck" },
+        { "board": "db-melting" },
+        { "board": "reads-vs-writes" },
+        { "reading": "bytebytego/design-consistent-hashing" },
+        { "board": "url-shortener" },
+        { "reading": "karan/system-design-interviews" }
+      ],
+      "bosses": [
+        "primer/pastebin",
+        "primer/query-cache",
+        "bytebytego/design-a-url-shortener",
+        "karan/url-shortener",
+        "bytebytego/design-a-key-value-store"
+      ]
+    },
+    {
+      "id": "async",
+      "title": "Async and limits",
+      "summary": "Moving slow work out of the way, and keeping traffic in check.",
+      "levels": [
+        { "board": "slow-work" },
+        { "board": "slow-tasks" },
+        { "board": "api-gateway" }
+      ],
+      "bosses": [
+        "primer/web-crawler",
+        "bytebytego/design-a-rate-limiter",
+        "bytebytego/design-a-web-crawler"
+      ]
+    },
+    {
+      "id": "feeds",
+      "title": "Feeds and real time",
+      "summary": "Getting posts and messages to the right people, fast.",
+      "levels": [
+        { "board": "easy-to-change" },
+        { "board": "news-feed" },
+        { "board": "chat-app" }
+      ],
+      "bosses": [
+        "primer/twitter",
+        "primer/social-graph",
+        "bytebytego/design-a-news-feed-system",
+        "bytebytego/design-a-chat-system",
+        "karan/whatsapp",
+        "karan/twitter"
+      ]
+    },
+    {
+      "id": "big-systems",
+      "title": "Big systems",
+      "summary": "Video, rides, payments and the bill: whole systems at global scale.",
+      "levels": [
+        { "board": "video-upload" },
+        { "board": "global-scale" },
+        { "board": "ride-hailing" },
+        { "board": "payments" },
+        { "board": "costs" },
+        { "board": "observability" },
+        { "board": "know-its-working" }
+      ],
+      "bosses": [
+        "primer/mint",
+        "primer/sales-rank",
+        "bytebytego/design-youtube",
+        "karan/netflix",
+        "karan/uber"
+      ]
+    }
+  ],
+  "caseStudies": "bytebytego/the-learning-continues"
+}

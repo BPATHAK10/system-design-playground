@@ -1,5 +1,5 @@
 import { findKind } from '../content/components.ts';
-import type { Design } from '../model/design.ts';
+import { copiesOf, type Design } from '../model/design.ts';
 import { adviseConnection } from './connections.ts';
 import { COSTS, computeCost, type CostReport } from './cost.ts';
 import { computeLatency, watchesOnly, type PathLatency } from './latency.ts';
@@ -241,8 +241,11 @@ export function singlePointsOfFailure(design: Design): string[] {
   const sameKind = (a: string, b: string) =>
     a !== b && design.getNode(a).kind === design.getNode(b).kind;
   return [...waitedOn(design)].filter((id) => {
-    const { kind } = design.getNode(id);
+    const node = design.getNode(id);
+    const { kind } = node;
     if (NOT_YOURS.has(kind) || findKind(kind).redundant) return false;
+    // Several copies of it: one failing leaves the others.
+    if (copiesOf(node) > 1) return false;
     const callers = design.nodes.filter((node) =>
       forward(node.id).includes(id),
     );
@@ -287,20 +290,25 @@ function spare(
     const targets = forward(caller.id);
     for (const kind of new Set(targets.map((id) => design.getNode(id).kind))) {
       if (!COSTS.kinds[kind]?.hourly) continue;
-      const copies = targets.filter((id) => design.getNode(id).kind === kind);
-      if (copies.some((id) => counted.has(id))) continue;
-      copies.forEach((id) => counted.add(id));
+      const group = targets.filter((id) => design.getNode(id).kind === kind);
+      if (group.some((id) => counted.has(id))) continue;
+      group.forEach((id) => counted.add(id));
+      // Components on the board, each maybe standing for several copies.
+      const copies = group.reduce(
+        (sum, id) => sum + copiesOf(design.getNode(id)),
+        0,
+      );
       const busiest = Math.max(
-        ...copies.map((id) => worst.nodes.get(id)?.ratio ?? 0),
+        ...group.map((id) => worst.nodes.get(id)?.ratio ?? 0),
       );
       const spares = findKind(kind).redundant ? 0 : 1;
       const needed =
-        Math.max(1, Math.ceil((copies.length * busiest) / BUSY_AT)) + spares;
-      if (copies.length <= needed) continue;
+        Math.max(1, Math.ceil((copies * busiest) / BUSY_AT)) + spares;
+      if (copies <= needed) continue;
       deductions.push({
         points: 2,
-        reason: `${copies.length} × ${findKind(kind).label}, but even the worst day needs ${needed - spares}${spares ? ' plus a spare' : ''}.`,
-        nodeId: copies[copies.length - 1],
+        reason: `${copies} × ${findKind(kind).label}, but even the worst day needs ${needed - spares}${spares ? ' plus a spare' : ''}.`,
+        nodeId: group[group.length - 1],
       });
     }
   }

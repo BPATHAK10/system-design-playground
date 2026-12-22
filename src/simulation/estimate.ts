@@ -1,5 +1,5 @@
 import { findKind } from '../content/components.ts';
-import type { Design } from '../model/design.ts';
+import { copiesOf, type Design } from '../model/design.ts';
 import { COSTS, HOURS_PER_MONTH } from './cost.ts';
 import { formatDollars, formatMs, formatNumber } from './format.ts';
 import {
@@ -108,8 +108,13 @@ export function estimateQuestions(
 
   const busiest = day.load.weakestLink.get(client.id);
   if (busiest) {
-    const capacity = findKind(design.getNode(busiest).kind).capacity!;
+    const copies = copiesOf(design.getNode(busiest));
+    const capacity = findKind(design.getNode(busiest).kind).capacity! * copies;
     const { requests: arriving, ratio } = day.load.nodes.get(busiest)!;
+    const each =
+      copies > 1
+        ? ` (${copies} copies × ${formatNumber(capacity / copies)})`
+        : '';
     questions.push({
       id: `load:${busiest}`,
       kind: 'number',
@@ -118,7 +123,7 @@ export function estimateQuestions(
       answer: ratio * 100,
       working: [
         `${nameOf(busiest)} gets ${formatNumber(arriving)} requests a second.`,
-        `÷ its capacity of ${formatNumber(capacity)} a second = ${formatNumber(ratio * 100)}%.`,
+        `÷ its capacity of ${formatNumber(capacity)} a second${each} = ${formatNumber(ratio * 100)}%.`,
         `Copies behind a load balancer share traffic evenly; a cache in front answers ${percent(READ_SHARE * CACHE_HIT_RATE)} of requests (${percent(READ_SHARE)} are reads, ${percent(CACHE_HIT_RATE)} of those hit); only actions (${percent(1 - READ_SHARE)}) reach a queue; on the worst day each request makes ${WORST_DAY.queriesPerRequest} database queries.`,
       ],
     });
@@ -159,8 +164,11 @@ function latencyQuestions(
   }
   const steps = path.steps.map((step) => {
     const capacity = findKind(design.getNode(step.nodeId).kind).capacity!;
+    const copies = copiesOf(design.getNode(step.nodeId));
     const calls = step.calls > 1 ? `, × ${step.calls} calls` : '';
-    return `${nameOf(step.nodeId)}: 1 ÷ (${formatNumber(capacity)} − ${formatNumber(step.ratio * capacity)}) s = ${formatMs(step.averageMs)}${calls}.`;
+    // Each copy takes its share of the requests.
+    const share = copies > 1 ? ` (each of ${copies} copies)` : '';
+    return `${nameOf(step.nodeId)}${share}: 1 ÷ (${formatNumber(capacity)} − ${formatNumber(step.ratio * capacity)}) s = ${formatMs(step.averageMs)}${calls}.`;
   });
   const waiting = path.steps.reduce((sum, s) => sum + s.calls * s.averageMs, 0);
   const hops = path.steps.reduce(

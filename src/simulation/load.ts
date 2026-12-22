@@ -1,5 +1,5 @@
 import { findKind } from '../content/components.ts';
-import type { Design, DesignNode } from '../model/design.ts';
+import { copiesOf, type Design, type DesignNode } from '../model/design.ts';
 
 /**
  * The daily users a client can be set to (people who use it on a given day,
@@ -12,6 +12,21 @@ export const USER_LEVELS = [
   // Where one server stops being enough, and the worst day hurts the database.
   { users: 1_000_000, story: 'a big app' },
   { users: 10_000_000, story: 'a giant' },
+] as const;
+
+/**
+ * How many copies a component can stand for, with what each feels like: one
+ * is just itself, two lets one fail, more take more traffic.
+ */
+export const COPY_LEVELS = [
+  { copies: 1, story: 'just this one' },
+  { copies: 2, story: 'a pair: one can fail' },
+  { copies: 3, story: 'room to spare' },
+  { copies: 5, story: 'a small fleet' },
+  { copies: 10, story: 'a big fleet' },
+  { copies: 20, story: 'very busy' },
+  { copies: 50, story: 'huge' },
+  { copies: 100, story: 'giant' },
 ] as const;
 
 /** Clients that were never set behave like a local business. */
@@ -161,7 +176,10 @@ export function computeLoad(
 
   const nodes = new Map<string, NodeLoad>();
   for (const [id, requests] of arriving) {
-    const capacity = findKind(design.getNode(id).kind).capacity ?? Infinity;
+    const node = design.getNode(id);
+    // Copies share the requests: each takes its part of the total.
+    const capacity =
+      (findKind(node.kind).capacity ?? Infinity) * copiesOf(node);
     nodes.set(id, { requests, ratio: requests / capacity });
   }
 

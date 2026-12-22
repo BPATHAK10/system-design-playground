@@ -9,6 +9,7 @@ import { renderClientFix, renderComponentFix } from './ui/fixCard.ts';
 import { describeStatus } from './simulation/status.ts';
 import { findKind } from './content/components.ts';
 import {
+  copiesOf,
   Design,
   GROUP_HANDLE_HEIGHT,
   NODE_HEIGHT,
@@ -42,18 +43,30 @@ import {
   describeUsers,
   usersOf,
   USER_LEVELS,
+  COPY_LEVELS,
   type Scenario,
 } from './simulation/load.ts';
 import { renderLesson } from './ui/lesson.ts';
 import { renderLibrary } from './ui/library.ts';
 import { renderLinkCard, renderReading } from './ui/reading.ts';
 import { checkSection } from './ui/checkPanel.ts';
+import { renderMap, type MapTarget } from './ui/map.ts';
+import {
+  bossKey,
+  CASE_STUDIES,
+  levelKey,
+  WORLDS,
+  worldStates,
+  type LevelRef,
+} from './model/progress.ts';
 import {
   exportData,
   importData,
+  readItem,
   startSyncing,
   syncState,
   watch,
+  writeItem,
 } from './ui/userStore.ts';
 import type { AnswerKey } from './simulation/answerKey.ts';
 import {
@@ -167,6 +180,11 @@ const statusMeasure = document.querySelector<HTMLElement>('#status-measure')!;
 const statusFigures = document.querySelector<HTMLElement>('#status-figures')!;
 const statusDetail = document.querySelector<HTMLElement>('#status-detail')!;
 const usersOptions = document.querySelector<HTMLElement>('#users-options')!;
+const copiesPicker = document.querySelector<HTMLElement>('#copies-picker')!;
+const copiesOptions = document.querySelector<HTMLElement>('#copies-options')!;
+const copiesButton = nodeToolbar.querySelector<HTMLElement>(
+  '[data-action="copies"]',
+)!;
 const fixButton = nodeToolbar.querySelector<HTMLElement>(
   '[data-action="fix"]',
 )!;
@@ -178,6 +196,10 @@ const nutshellOpenButton =
   document.querySelector<HTMLElement>('#nutshell-open')!;
 const nutshellCloseButton =
   document.querySelector<HTMLElement>('#nutshell-close')!;
+const map = document.querySelector<HTMLElement>('#map')!;
+const mapContent = document.querySelector<HTMLElement>('#map-content')!;
+const mapOpenButton = document.querySelector<HTMLElement>('#map-open')!;
+const mapCloseButton = document.querySelector<HTMLElement>('#map-close')!;
 const library = document.querySelector<HTMLElement>('#library')!;
 const libraryContent = document.querySelector<HTMLElement>('#library-content')!;
 const libraryOpenButton = document.querySelector<HTMLElement>('#library-open')!;
@@ -271,6 +293,8 @@ let longPress: { timer: number; start: Point } | null = null;
 let toastTimer = 0;
 // The client whose "How many users?" picker is open.
 let usersPickerFor: string | null = null;
+// The component whose copies are being chosen, while that picker is open.
+let copiesPickerFor: string | null = null;
 // Whether the message's button undoes (or just dismisses the message).
 let toastUndoes = false;
 // While on, pressing the board draws a new group instead.
@@ -681,12 +705,17 @@ function syncDrawer(): void {
     renderComponentInfo(drawerContent, findKind(node.kind), node.label);
   } else if (showLesson && currentReading?.type === 'reading') {
     const { reading, url, check } = currentReading;
-    renderReading(drawerContent, reading, url, backToBoard, check);
+    renderReading(drawerContent, reading, url, backToBoard, [
+      ...(check ? [check] : []),
+      doneControl({ reading: reading.id }),
+    ]);
   } else if (showLesson && currentReading?.type === 'card') {
     const { card, source, check } = currentReading;
-    renderLinkCard(drawerContent, card, source, backToBoard, check);
+    renderLinkCard(drawerContent, card, source, backToBoard, [check]);
   } else if (showLesson) {
-    renderLesson(drawerContent, currentTemplate!, currentSection!);
+    renderLesson(drawerContent, currentTemplate!, currentSection!, [
+      doneControl({ board: currentTemplate!.id }),
+    ]);
   }
   drawerContent.scrollTop = 0;
   drawer.scrollTop = 0;
@@ -744,9 +773,114 @@ async function fetchJson(url: string): Promise<unknown | null> {
   }
 }
 
+/** Marks a level done, or not, with your data; the map ticks it. */
+function doneControl(ref: LevelRef): HTMLElement {
+  const key = levelKey(ref);
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'secondary-button level-done';
+  const show = () => {
+    const done = readItem(key) !== undefined;
+    button.textContent = done ? '✓ Done (tap to undo)' : 'Mark as done';
+    button.ariaPressed = String(done);
+  };
+  button.addEventListener('click', () => {
+    writeItem(key, readItem(key) === undefined ? Date.now() : null);
+    show();
+  });
+  show();
+  return button;
+}
+
+/** "back-of-the-envelope-estimation" as words, for a copy not here. */
+const titleFromId = (id: string) =>
+  id
+    .split('/')
+    .pop()!
+    .replace(/-/g, ' ')
+    .replace(/^\w/, (c) => c.toUpperCase());
+
+/** The map covers the board, like the Library and Nutshell pages. */
+function setMapOpen(open: boolean): void {
+  if (open) {
+    setNutshellOpen(false);
+    setLibraryOpen(false);
+  }
+  map.hidden = !open;
+  mapOpenButton.ariaPressed = String(open);
+  setMenuOpen(false);
+  if (open) {
+    map.scrollTop = 0;
+    void showMap();
+  }
+}
+mapOpenButton.addEventListener('click', () => setMapOpen(map.hidden));
+mapCloseButton.addEventListener('click', () => setMapOpen(false));
+
+async function showMap(): Promise<void> {
+  shelves ??= loadLibrary(import.meta.env.BASE_URL, fetchJson);
+  const items = new Map(
+    (await shelves).flatMap((shelf) => shelf.items.map((i) => [i.id, i])),
+  );
+  const boards = new Map(
+    SECTIONS.flatMap((s) => s.templates.map((t) => [t.id, t])),
+  );
+  const isDone = (ref: LevelRef) => readItem(levelKey(ref)) !== undefined;
+  const isHere = (ref: LevelRef) =>
+    'board' in ref ? boards.has(ref.board) : items.has(ref.reading);
+  const isCleared = (id: string) => readItem(bossKey(id)) !== undefined;
+  const states = worldStates(WORLDS, { isDone, isHere, isCleared });
+  const worlds = WORLDS.map((world, i) => ({
+    world,
+    state: states[i],
+    levels: world.levels.map((ref) => {
+      const item = 'reading' in ref ? items.get(ref.reading) : undefined;
+      return {
+        ref,
+        title:
+          'board' in ref
+            ? (boards.get(ref.board)?.title ?? ref.board)
+            : (item?.title ?? titleFromId(ref.reading)),
+        kind:
+          'board' in ref
+            ? ('Board' as const)
+            : item?.kind === 'question'
+              ? ('Question' as const)
+              : ('Reading' as const),
+        here: isHere(ref),
+        done: isDone(ref),
+      };
+    }),
+    bosses: world.bosses.map((id) => ({
+      id,
+      title: items.get(id)?.title ?? titleFromId(id),
+      here: items.has(id),
+      cleared: isCleared(id),
+    })),
+  }));
+  const cases = items.get(CASE_STUDIES);
+  renderMap(
+    mapContent,
+    worlds,
+    (target: MapTarget) => {
+      const openById = (id: string) => {
+        const item = items.get(id);
+        if (item) void openReading(item);
+      };
+      if ('boss' in target) return openById(target.boss);
+      const { level } = target;
+      if ('reading' in level) return openById(level.reading);
+      setMapOpen(false);
+      openTemplate(level.board);
+    },
+    cases ? () => void openReading(cases) : null,
+  );
+}
+
 /** The library covers the board, like the Nutshell page. */
 function setLibraryOpen(open: boolean): void {
   if (open && !nutshell.hidden) setNutshellOpen(false);
+  if (open && !map.hidden) setMapOpen(false);
   library.hidden = !open;
   libraryOpenButton.ariaPressed = String(open);
   setMenuOpen(false);
@@ -823,6 +957,7 @@ function checkFor(
 
 function showLessonFor(): void {
   setLibraryOpen(false);
+  setMapOpen(false);
   scene.selection = null;
   drawerRequest = null;
   lessonOpen = true;
@@ -985,6 +1120,7 @@ nodeToolbar.addEventListener('click', (event) => {
   const selection = scene.selection;
   if (selection?.type !== 'node') return;
   if (action === 'users') usersPickerFor = selection.id;
+  if (action === 'copies') copiesPickerFor = selection.id;
   if (action === 'info') toggleDrawer(selection.id, 'info');
   if (action === 'fix') toggleDrawer(selection.id, 'fix');
   if (action === 'duplicate' && copySelectedComponent()) pasteComponent();
@@ -1058,7 +1194,8 @@ function syncNodeToolbar(): void {
     selection?.type === 'node' &&
     gesture.type === 'idle' &&
     isWheelOpen() &&
-    usersPickerFor === null;
+    usersPickerFor === null &&
+    copiesPickerFor === null;
   nodeToolbar.hidden = !show;
   if (!show) {
     placeNodeWheel(null, { x: 0, y: 0 }, null);
@@ -1071,16 +1208,18 @@ function syncNodeToolbar(): void {
     drawerRequest?.nodeId === node.id && drawerRequest.view === 'fix';
   const offersUsers = node.kind === 'client';
   const offersFix = needsFix(node.id) || fixOpen;
-  // Anything but users can be taken down, to see what happens without it.
+  // Anything but users can be taken down, or stand for several copies.
   const offersDown = node.kind !== 'client';
   if (
     usersButton.hidden === offersUsers ||
     fixButton.hidden === offersFix ||
-    downButton.hidden === offersDown
+    downButton.hidden === offersDown ||
+    copiesButton.hidden === offersDown
   ) {
     usersButton.hidden = !offersUsers;
     fixButton.hidden = !offersFix;
     downButton.hidden = !offersDown;
+    copiesButton.hidden = !offersDown;
     layoutRadialMenu(nodeToolbar);
   }
   const isDown = down.has(node.id);
@@ -1136,7 +1275,8 @@ function syncStatusChip(): void {
   const selection = scene.selection;
   const node = selection?.type === 'node' ? design.getNode(selection.id) : null;
   const load = scene.load;
-  statusChip.hidden = !node || !load || usersPickerFor !== null;
+  statusChip.hidden =
+    !node || !load || usersPickerFor !== null || copiesPickerFor !== null;
   if (!node || !load || statusChip.hidden) return;
 
   const weakestId = load.weakestLink.get(node.id);
@@ -1185,6 +1325,54 @@ function syncUsersPicker(): void {
   for (const option of usersOptions.children) {
     const chosen = Number((option as HTMLElement).dataset.users);
     option.ariaChecked = String(chosen === usersOf(node));
+  }
+}
+
+for (const { copies, story } of COPY_LEVELS) {
+  const option = document.createElement('button');
+  option.type = 'button';
+  option.role = 'radio';
+  option.dataset.copies = String(copies);
+  option.innerHTML = '<strong></strong><span></span>';
+  option.children[0].textContent = copies === 1 ? '1' : `× ${copies}`;
+  option.children[1].textContent = story;
+  copiesOptions.append(option);
+}
+
+copiesOptions.addEventListener('click', (event) => {
+  const option = (event.target as HTMLElement).closest<HTMLElement>(
+    '[data-copies]',
+  );
+  if (!option || !copiesPickerFor) return;
+  const copies = Number(option.dataset.copies);
+  if (copiesOf(design.getNode(copiesPickerFor)) !== copies) {
+    undoHistory.record(design);
+    design.setCopies(copiesPickerFor, copies);
+  }
+  copiesPickerFor = null;
+  scene.openWheel = null;
+});
+
+/** The copies picker sits above its component, like the users picker. */
+function syncCopiesPicker(): void {
+  const selection = scene.selection;
+  const stillSelected =
+    selection?.type === 'node' && selection.id === copiesPickerFor;
+  if (!stillSelected || !design.nodes.some((n) => n.id === copiesPickerFor)) {
+    copiesPickerFor = null;
+  }
+  copiesPicker.hidden = copiesPickerFor === null;
+  if (copiesPickerFor === null) return;
+  const node = design.getNode(copiesPickerFor);
+  const { x, y } = worldToScreen(scene.camera, {
+    x: node.x,
+    y: node.y - NODE_HEIGHT / 2,
+  });
+  copiesPicker.style.left = `${x}px`;
+  copiesPicker.style.top = `${y}px`;
+  for (const option of copiesOptions.children) {
+    const chosen = Number((option as HTMLElement).dataset.copies);
+    option.ariaChecked = String(chosen === copiesOf(node));
   }
 }
 
@@ -1553,7 +1741,13 @@ let checkedFor = '';
 
 function syncFlowPanel(): void {
   const key = JSON.stringify([
-    design.nodes.map(({ id, kind, users, label }) => [id, kind, users, label]),
+    design.nodes.map(({ id, kind, users, label, copies }) => [
+      id,
+      kind,
+      users,
+      label,
+      copies,
+    ]),
     design.cables.map(({ from, to }) => [from.nodeId, to.nodeId]),
     worstToggle.checked,
     spikeToggle.checked,
@@ -1707,6 +1901,10 @@ window.addEventListener('keydown', (event) => {
     if (key === 'escape') setLibraryOpen(false);
     return;
   }
+  if (!map.hidden) {
+    if (key === 'escape') setMapOpen(false);
+    return;
+  }
   // Ctrl on Windows and Linux, Cmd on macOS.
   const shortcut = event.ctrlKey || event.metaKey;
 
@@ -1858,6 +2056,7 @@ function frame(now: number): void {
   labelEditor.follow();
   syncCableToolbar();
   syncUsersPicker();
+  syncCopiesPicker();
   // Before the wheel, which makes room above the chip.
   syncStatusChip();
   syncNodeToolbar();
@@ -1888,8 +2087,9 @@ function showDataStatus(): void {
 }
 watch((arrived) => {
   showDataStatus();
+  if (arrived && !map.hidden) void showMap();
   // Another device's notes or steps: show them, unless you're typing here.
-  if (arrived && currentReading && !drawer.contains(document.activeElement)) {
+  if (arrived && !drawer.contains(document.activeElement)) {
     drawerShowing = '';
     syncDrawer();
   }

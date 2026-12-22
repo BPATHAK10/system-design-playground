@@ -75,6 +75,7 @@ them. Linked questions use the keys of readings that answer the same question
 | Change the _In a nutshell_ page               | Edit `src/content/nutshell.json`                                                                                |
 | Change how busy things get                    | `capacity` in a component's JSON, or the rules in `src/simulation/load.ts`                                      |
 | Change a price                                | Edit `src/content/costs.json` (and its `read` date)                                                             |
+| Change the worlds of the Map                  | Edit `src/content/worlds.json`: levels are lesson boards or Library readings, bosses have answer keys           |
 | Change the landing page                       | `index.html` and `src/landing/`                                                                                 |
 | Publish                                       | Build and run the Docker image (see _Publishing_)                                                               |
 
@@ -114,6 +115,15 @@ npm run sdp -- import-terraform ./infra
 With Docker: `docker build -t system-design . && docker run -p 8080:80 system-design`
 serves the app; `docker build --target cli -t sdp .` makes the command-line tool.
 
+## The Map: worlds, levels and bosses
+
+**Map** (top of the sidebar) lists five worlds in order
+(`src/content/worlds.json`). Each has levels (lesson boards and Library
+readings) and bosses: questions with answer keys. **Mark as done** at the end
+of a lesson or reading ticks its level, synced with the rest of your data.
+The first world is open; clearing a boss opens the next. Levels and bosses
+from personal copies only count where those copies exist.
+
 ## Your data: notes, rules and progress
 
 Everything you write or reveal is saved in the browser at once, and synced to
@@ -149,6 +159,10 @@ Deliberately simple, so every number can be explained:
 - Only actions (20% of requests) go into a queue, stream or pub/sub. Work
   behind them can make users wait (_Delayed_) but never gives them errors.
 - _Worst day_ means 3× the traffic and 4 database queries per request.
+- A component can stand for several identical **copies** (its wheel's
+  **Copies**, shown as "×3"): capacity and hourly cost multiply, each copy
+  answers its share of the requests, and two or more mean it isn't a single
+  point of failure. Terraform still exports one resource per component.
 
 ### Latency, cost and the score
 

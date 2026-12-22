@@ -19,6 +19,8 @@ export interface TemplateNode {
   label?: string;
   /** For clients: how many users they stand for. */
   users?: number;
+  /** How many identical copies it stands for, when more than one. */
+  copies?: number;
   x: number;
   y: number;
 }
@@ -51,6 +53,10 @@ export function validateTemplate(template: Template): string[] {
     nodeIds.add(node.id);
     if (!isKnownKind(node.kind)) {
       problems.push(`Node "${node.id}" has unknown kind "${node.kind}"`);
+    }
+    const { copies } = node;
+    if (copies !== undefined && !(Number.isInteger(copies) && copies >= 1)) {
+      problems.push(`Node "${node.id}" needs a whole number of copies`);
     }
   }
 
@@ -89,6 +95,7 @@ export function loadTemplate(design: Design, template: Template): void {
     const position = { x: node.x, y: node.y };
     const added = design.addNode(node.kind, position, node.label);
     if (node.users !== undefined) design.setUsers(added.id, node.users);
+    if (node.copies !== undefined) design.setCopies(added.id, node.copies);
     designIds.set(node.id, added.id);
   }
 
@@ -118,6 +125,7 @@ export function toTemplate(design: Design): Template {
     };
     if (node.label) templateNode.label = node.label;
     if (node.users !== undefined) templateNode.users = node.users;
+    if (node.copies !== undefined) templateNode.copies = node.copies;
     return templateNode;
   });
 

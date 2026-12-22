@@ -140,3 +140,21 @@ test('the overall score is the average of the five, to one decimal', () => {
   assert.equal(report.overall, Math.round((sum / 5) * 10) / 10);
   assert.equal(report.grade, gradeFor(report.overall));
 });
+
+test('a server standing for several copies is not a single point of failure', () => {
+  const { design, id } = board({ users: 'client', app: 'app-server' }, [
+    'users>app',
+  ]);
+  design.setCopies(id('app'), 2);
+  assert.equal(dimension(computeScore(design)!, 'reliability').score, 10);
+});
+
+test('copies beyond what the worst day needs, plus a spare, cost points', () => {
+  const { design, id } = board({ users: 'client', app: 'app-server' }, [
+    'users>app',
+  ]);
+  design.setCopies(id('app'), 5);
+  const { score, deductions } = dimension(computeScore(design)!, 'cost');
+  assert.equal(score, 8);
+  assert.match(deductions[0].reason, /5 × App Server/);
+});

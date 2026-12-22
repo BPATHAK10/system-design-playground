@@ -1,5 +1,5 @@
 import { findKind } from '../content/components.ts';
-import type { DesignNode } from '../model/design.ts';
+import { copiesOf, type DesignNode } from '../model/design.ts';
 import { fixesFor } from './fixes.ts';
 import {
   AVERAGE_DAY,
@@ -61,7 +61,7 @@ export function describeStatus(
     };
   }
 
-  const capacity = findKind(node.kind).capacity ?? Infinity;
+  const capacity = (findKind(node.kind).capacity ?? Infinity) * copiesOf(node);
   const measure = `${Math.round(load.ratio * 100)}% of what it can handle`;
   const figures =
     `Receiving ${formatRequests(load.requests)} requests a second; ` +

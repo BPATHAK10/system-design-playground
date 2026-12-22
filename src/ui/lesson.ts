@@ -6,6 +6,7 @@ export function renderLesson(
   container: HTMLElement,
   template: Template,
   { itemName, headings, templates }: TemplateSection,
+  extras: HTMLElement[] = [],
 ): void {
   const { lesson } = template;
   const number = templates.indexOf(template) + 1;
@@ -19,5 +20,6 @@ export function renderLesson(
       lesson.why.map((paragraph) => element('p', '', paragraph)),
     ),
     section('Takeaways', [list(lesson.takeaways)]),
+    ...extras,
   );
 }

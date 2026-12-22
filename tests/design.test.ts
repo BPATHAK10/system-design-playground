@@ -341,3 +341,13 @@ test('copies are numbered after the original', () => {
   assert.equal(nextCopyLabel('App Server 2', ['App Server 3']), 'App Server 4');
   assert.equal(nextCopyLabel('Database', ['Database 2']), 'Database 3');
 });
+
+test('one copy means just itself, and a duplicate keeps the copies', () => {
+  const design = new Design();
+  const server = design.addNode('app-server', { x: 0, y: 0 });
+  design.setCopies(server.id, 3);
+  assert.equal(server.copies, 3);
+  assert.equal(design.copyWithConnections(server.id).copies, 3);
+  design.setCopies(server.id, 1);
+  assert.equal('copies' in server, false);
+});

@@ -12,6 +12,7 @@ import {
   NODE_HEIGHT,
   NODE_WIDTH,
   SIDES,
+  copiesOf,
   portPosition,
   type Cable,
   type Design,
@@ -483,9 +484,20 @@ function drawNode(
   // Leave room for the health dot on clients.
   const textRight = left + NODE_WIDTH - (state.health ? 36 : 10);
   const textWidth = textRight - textLeft;
+  // Several copies: "×3" at the end of the title line.
+  let titleWidth = textWidth;
+  if (copiesOf(node) > 1) {
+    const copies = `×${copiesOf(node)}`;
+    ctx.font = `700 13px ${FONT_MONO}`;
+    ctx.fillStyle = color;
+    ctx.textAlign = 'right';
+    ctx.fillText(copies, textRight, node.y - 8);
+    ctx.textAlign = 'left';
+    titleWidth -= ctx.measureText(copies).width + 6;
+  }
   ctx.fillStyle = TEXT;
   ctx.font = `600 15px ${FONT_UI}`;
-  const title = fitText(ctx, node.label ?? kind.label, textWidth);
+  const title = fitText(ctx, node.label ?? kind.label, titleWidth);
   ctx.fillText(title, textLeft, node.y - 8);
 
   // Load speaks in words too, so it never relies on colour alone.

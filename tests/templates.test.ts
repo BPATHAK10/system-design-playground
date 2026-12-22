@@ -210,3 +210,30 @@ test('groups without a size are rejected', () => {
   const text = JSON.stringify({ nodes: [], groups: [{ label: 'EU' }] });
   assert.match(importError(text), /^Group 1 needs/);
 });
+
+test('copies are saved with a board and read back', () => {
+  const design = new Design();
+  loadTemplate(
+    design,
+    tinyTemplate({
+      nodes: [
+        { id: 'client', kind: 'client', x: 0, y: 0 },
+        { id: 'server', kind: 'app-server', copies: 4, x: 300, y: 0 },
+      ],
+    }),
+  );
+  const server = toTemplate(design).nodes.find((n) => n.kind === 'app-server');
+  assert.equal(server?.copies, 4);
+});
+
+test('copies must be a whole number from one up', () => {
+  const problems = validateTemplate(
+    tinyTemplate({
+      nodes: [
+        { id: 'client', kind: 'client', x: 0, y: 0 },
+        { id: 'server', kind: 'app-server', copies: 0.5, x: 300, y: 0 },
+      ],
+    }),
+  );
+  assert.deepEqual(problems, ['Node "server" needs a whole number of copies']);
+});

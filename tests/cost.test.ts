@@ -62,3 +62,12 @@ test('everything the Terraform export creates has a price', () => {
   assert.ok(creates.length > 10);
   for (const kind of creates) assert.ok(COSTS.kinds[kind], kind);
 });
+
+test('every copy of a server is billed', () => {
+  const { design, id } = board({ users: 'client', app: 'app-server' }, [
+    'users>app',
+  ]);
+  design.setCopies(id('app'), 3);
+  const line = costOf(design).lines.find((l) => l.nodeId === id('app'))!;
+  close(line.fixed, 3 * 0.0208 * HOURS_PER_MONTH);
+});

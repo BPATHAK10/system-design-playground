@@ -109,3 +109,15 @@ test('nobody waits for queued work, monitoring or database copies', () => {
     assert.ok(!ids.includes(id(skipped)), skipped);
   }
 });
+
+test('each copy answers its share of the requests', () => {
+  const { design, id } = board(
+    { users: 'client', app: 'app-server' },
+    ['users>app'],
+    1000,
+  );
+  design.setCopies(id('app'), 2);
+  const [step] = latencyOf(design, id('users')).steps;
+  // 500 a second each, against 700: 1 ÷ 200 s = 5 ms.
+  close(step.averageMs, 5);
+});

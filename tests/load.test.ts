@@ -389,3 +389,15 @@ test('a stated total of users is shared among clients in proportion', () => {
   });
   assert.ok(Math.abs(report.nodes.get(id('app'))!.requests - 80) < 1e-9);
 });
+
+test('copies multiply what a component can take', () => {
+  const { design, id } = board(
+    { users: 'client', app: 'app-server' },
+    ['users>app'],
+    usersSending(1500),
+  );
+  design.setCopies(id('app'), 3);
+  const report = computeLoad(design);
+  assert.ok(Math.abs(report.nodes.get(id('app'))!.ratio - 1500 / 2100) < 1e-9);
+  assert.equal(report.health.get(id('users')), 'fast');
+});

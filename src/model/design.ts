@@ -27,8 +27,18 @@ export interface DesignNode {
   label?: string;
   /** For clients: how many users this client stands for. */
   users?: number;
+  /**
+   * How many identical copies it stands for (servers in an autoscaling
+   * group, say): capacity and hourly cost multiply. One when unset.
+   */
+  copies?: number;
   x: number;
   y: number;
+}
+
+/** The copies a component stands for: at least one. */
+export function copiesOf(node: DesignNode): number {
+  return node.copies ?? 1;
 }
 
 export interface PortRef {
@@ -137,6 +147,7 @@ export class Design {
       label,
     );
     if (original.users !== undefined) copy.users = original.users;
+    if (original.copies !== undefined) copy.copies = original.copies;
     const swap = (end: PortRef) =>
       end.nodeId === id ? { nodeId: copy.id, side: end.side } : end;
     for (const cable of this.cablesOf(id)) {
@@ -172,6 +183,13 @@ export class Design {
   /** Sets how many users a client stands for. */
   setUsers(id: string, users: number): void {
     this.getNode(id).users = users;
+  }
+
+  /** Sets how many copies a component stands for; one means just itself. */
+  setCopies(id: string, copies: number): void {
+    const node = this.getNode(id);
+    if (copies > 1) node.copies = copies;
+    else delete node.copies;
   }
 
   getNode(id: string): DesignNode {

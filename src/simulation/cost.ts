@@ -1,5 +1,5 @@
 import costs from '../content/costs.json' with { type: 'json' };
-import type { Design } from '../model/design.ts';
+import { copiesOf, type Design } from '../model/design.ts';
 import type { LoadReport } from './load.ts';
 
 export interface KindCost {
@@ -61,7 +61,10 @@ export function computeCost(design: Design, load: LoadReport): CostReport {
     lines.push({
       nodeId: node.id,
       resource: price.resource,
-      fixed: (price.hourly ?? 0) * HOURS_PER_MONTH + (price.monthly ?? 0),
+      // Each copy runs (and is billed) all month; requests cost the same.
+      fixed:
+        ((price.hourly ?? 0) * HOURS_PER_MONTH + (price.monthly ?? 0)) *
+        copiesOf(node),
       usage: millionRequests * (price.perMillionRequests ?? 0),
       millionRequests,
     });
