@@ -135,6 +135,15 @@ export function renderBlocks(
   });
 }
 
+export interface ReadingOptions {
+  /** Shown first, under the title: a result to see straight away. */
+  lead?: HTMLElement;
+  /** Shown after the reading, before the notes. */
+  extras?: HTMLElement[];
+  /** An exam: the question only, no answer steps. */
+  exam?: boolean;
+}
+
 // How many steps of each question have been revealed, kept with your data.
 const revealedKey = (id: string) => `revealed:${id}`;
 
@@ -148,12 +157,16 @@ export function renderReading(
   reading: Reading,
   readingUrl: string,
   onBoard: () => void,
-  extras: HTMLElement[] = [],
+  options: ReadingOptions = {},
 ): void {
+  // In an exam only the question shows: no answer steps, nothing to reveal.
+  const { lead, extras = [], exam = false } = options;
   const question = reading.kind === 'question';
-  const shown = question
-    ? (readItem<number>(revealedKey(reading.id)) ?? 0)
-    : reading.sections.length;
+  const shown = exam
+    ? 0
+    : question
+      ? (readItem<number>(revealedKey(reading.id)) ?? 0)
+      : reading.sections.length;
   const credit = element('p', 'reading-credit');
   credit.append(
     `${reading.source} · ${reading.author} · ${reading.license}${reading.license === 'CC BY 4.0' ? ' · adapted: split into steps' : ''} · `,
@@ -171,13 +184,16 @@ export function renderReading(
   ];
   if (reading.notice)
     children.push(element('p', 'reading-notice', reading.notice));
+  if (lead) children.push(lead);
   children.push(...renderBlocks(reading.intro, readingUrl));
   reading.sections.slice(0, shown).forEach((part) => {
     children.push(section(part.heading, renderBlocks(part.blocks, readingUrl)));
   });
 
   const next = reading.sections[shown];
-  if (question && next) {
+  if (exam) {
+    // Nothing more: the answer waits for the result.
+  } else if (question && next) {
     const reveal = element(
       'button',
       'fix-action reading-reveal',
@@ -186,7 +202,7 @@ export function renderReading(
     reveal.setAttribute('type', 'button');
     reveal.addEventListener('click', () => {
       writeItem(revealedKey(reading.id), shown + 1);
-      renderReading(container, reading, readingUrl, onBoard, extras);
+      renderReading(container, reading, readingUrl, onBoard, options);
       // Keep the new step in view, not the top of the reading.
       container.querySelectorAll('.drawer-section')[shown]?.scrollIntoView({
         block: 'start',
@@ -209,7 +225,7 @@ export function renderReading(
     again.setAttribute('type', 'button');
     again.addEventListener('click', () => {
       writeItem(revealedKey(reading.id), null);
-      renderReading(container, reading, readingUrl, onBoard, extras);
+      renderReading(container, reading, readingUrl, onBoard, options);
     });
     children.push(again);
   }

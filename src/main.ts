@@ -52,6 +52,16 @@ import { renderLinkCard, renderReading } from './ui/reading.ts';
 import { checkSection } from './ui/checkPanel.ts';
 import { renderMap, type MapTarget } from './ui/map.ts';
 import {
+  attemptsSection,
+  createExamBar,
+  examQuestions,
+  examReport,
+  startExamControl,
+  type ExamState,
+} from './ui/exam.ts';
+import { gradeAttempt, type Attempt } from './simulation/exam.ts';
+import type { RuleResult } from './simulation/answerKey.ts';
+import {
   bossKey,
   CASE_STUDIES,
   levelKey,
@@ -62,6 +72,7 @@ import {
 import {
   exportData,
   importData,
+  itemsWithPrefix,
   readItem,
   startSyncing,
   syncState,
@@ -274,9 +285,27 @@ let currentTemplate: Template | null = null;
 let currentSection: TemplateSection | null = null;
 // A reading or linked question open in the drawer, in place of a lesson.
 let currentReading:
-  | { type: 'reading'; reading: Reading; url: string; check?: HTMLElement }
+  | {
+      type: 'reading';
+      reading: Reading;
+      url: string;
+      key: AnswerKey | null;
+      check?: HTMLElement;
+      /** Filled with the attempt history, and refilled after each check. */
+      attempts: HTMLElement;
+      openedAt: number;
+    }
   | { type: 'card'; card: LinkCard; source: LinkSource; check: HTMLElement }
   | null = null;
+// The last graded attempt, shown at the top of its question until another.
+let lastResult: {
+  readingId: string;
+  attempt: Attempt;
+  results: RuleResult[];
+  clearedBoss: boolean;
+} | null = null;
+// What's typed into the exam's questions.
+let examTyped = new Map<string, string>();
 // Loaded once, the first time the library opens.
 let shelves: Promise<Shelf[]> | null = null;
 let lessonOpen = true;
@@ -704,11 +733,35 @@ function syncDrawer(): void {
   } else if (node) {
     renderComponentInfo(drawerContent, findKind(node.kind), node.label);
   } else if (showLesson && currentReading?.type === 'reading') {
-    const { reading, url, check } = currentReading;
-    renderReading(drawerContent, reading, url, backToBoard, [
-      ...(check ? [check] : []),
-      doneControl({ reading: reading.id }),
-    ]);
+    const { reading, url, check, key, attempts } = currentReading;
+    const exam = examNow();
+    if (exam?.readingId === reading.id && key) {
+      renderReading(drawerContent, reading, url, backToBoard, {
+        extras: [examQuestions(key, examTyped)],
+        exam: true,
+      });
+    } else {
+      const showMe = ([id]: string[]) => showNode(id);
+      const result = lastResult?.readingId === reading.id ? lastResult : null;
+      renderReading(drawerContent, reading, url, backToBoard, {
+        lead: result
+          ? examReport(
+              result.attempt,
+              result.results,
+              result.clearedBoss,
+              showMe,
+            )
+          : undefined,
+        extras: [
+          ...(check ? [check] : []),
+          ...(key && !exam
+            ? [startExamControl(isBoss(reading.id), (m) => startExam(m))]
+            : []),
+          attempts,
+          doneControl({ reading: reading.id }),
+        ],
+      });
+    }
   } else if (showLesson && currentReading?.type === 'card') {
     const { card, source, check } = currentReading;
     renderLinkCard(drawerContent, card, source, backToBoard, [check]);
@@ -906,12 +959,185 @@ async function openReading(item: { url: string; title: string }) {
     showToast(`Couldn't open "${item.title}".`, { error: true });
     return;
   }
+  const openedAt = Date.now();
   const check =
     reading.kind === 'question'
-      ? checkFor(reading.id, key ? [{ source: reading.source, key }] : [])
+      ? checkFor(
+          reading.id,
+          key ? [{ source: reading.source, key }] : [],
+          key ? (typed) => savePractice(key, typed, openedAt) : undefined,
+        )
       : undefined;
-  currentReading = { type: 'reading', reading, url: item.url, check };
+  const attempts = document.createElement('div');
+  currentReading = {
+    type: 'reading',
+    reading,
+    url: item.url,
+    key,
+    check,
+    attempts,
+    openedAt,
+  };
+  showAttempts();
   showLessonFor();
+}
+
+const isBoss = (readingId: string) =>
+  WORLDS.some((world) => world.bosses.includes(readingId));
+
+const attemptsAt = (readingId: string) =>
+  itemsWithPrefix<Attempt>(`attempt:${readingId}:`).map(([, a]) => a);
+
+/** Refills the open question's history, without redrawing the drawer. */
+function showAttempts(): void {
+  if (currentReading?.type !== 'reading') return;
+  const history = attemptsSection(attemptsAt(currentReading.reading.id));
+  currentReading.attempts.replaceChildren(...(history ? [history] : []));
+}
+
+function saveAttempt(attempt: Attempt): void {
+  writeItem(`attempt:${attempt.readingId}:${attempt.finishedAt}`, attempt);
+}
+
+/** A practice check is an attempt too: it never clears a boss. */
+function savePractice(
+  key: AnswerKey,
+  typed: ReadonlyMap<string, string>,
+  openedAt: number,
+): void {
+  const report = computeScore(design);
+  if (!report) return;
+  const { attempt } = gradeAttempt({
+    design,
+    report,
+    key,
+    typed,
+    mode: 'practice',
+    startedAt: openedAt,
+    finishedAt: Date.now(),
+  });
+  saveAttempt(attempt);
+  showAttempts();
+}
+
+/** The exam under way, kept with your data so a reload carries on. */
+const examNow = () => readItem<ExamState>('exam:current');
+
+const examBar = createExamBar(
+  document.querySelector<HTMLElement>('#exam-bar')!,
+  {
+    submit: () => void submitExam(),
+    quit: () => {
+      writeItem('exam:current', null);
+      applyExamMode();
+      showToast('Exam ended without a grade.');
+    },
+  },
+);
+
+/**
+ * Starts an exam on the open question: a clean board (the old one is one
+ * Undo away) and the aids hidden until it's submitted.
+ */
+function startExam(minutes: number): void {
+  if (currentReading?.type !== 'reading') return;
+  const { reading, url } = currentReading;
+  if (design.nodes.length > 0) undoHistory.record(design);
+  design.clear();
+  currentTemplate = null;
+  currentSection = null;
+  templateSelect.value = '';
+  scene.selection = null;
+  down.clear();
+  history.replaceState(null, '', '#');
+  const now = Date.now();
+  writeItem('exam:current', {
+    readingId: reading.id,
+    readingUrl: url,
+    title: reading.title,
+    startedAt: now,
+    endsAt: now + minutes * 60_000,
+  } satisfies ExamState);
+  examTyped = new Map();
+  lastResult = null;
+  applyExamMode();
+}
+
+/** Hides the aids during an exam, and brings them back after. */
+function applyExamMode(): void {
+  const exam = examNow();
+  document.body.classList.toggle('exam-on', !!exam);
+  if (exam) {
+    examBar.show(exam);
+    setLibraryOpen(false);
+    setMapOpen(false);
+    setNutshellOpen(false);
+  } else {
+    examBar.hide();
+  }
+  lessonOpen = true;
+  drawerShowing = '';
+  syncDrawer();
+}
+
+/**
+ * Grades the exam on the board as it is and what was typed. A pass clears
+ * the boss, opening the next world; either way the answer unlocks.
+ */
+async function submitExam(): Promise<void> {
+  const exam = examNow();
+  if (!exam) return;
+  if (
+    currentReading?.type !== 'reading' ||
+    currentReading.reading.id !== exam.readingId
+  ) {
+    await openReading({ url: exam.readingUrl, title: exam.title });
+  }
+  if (currentReading?.type !== 'reading' || !currentReading.key) return;
+  const { reading, key } = currentReading;
+  const report = computeScore(design);
+  writeItem('exam:current', null);
+  if (!report) {
+    applyExamMode();
+    showToast(
+      'Nothing on the board answers yet, so there was nothing to grade.',
+      {
+        error: true,
+      },
+    );
+    return;
+  }
+  const { attempt, results } = gradeAttempt({
+    design,
+    report,
+    key,
+    typed: examTyped,
+    mode: 'exam',
+    startedAt: exam.startedAt,
+    finishedAt: Date.now(),
+  });
+  saveAttempt(attempt);
+  const clearedBoss = attempt.passed && isBoss(reading.id);
+  if (clearedBoss) writeItem(bossKey(reading.id), attempt.finishedAt);
+  // The answer unlocks, whatever the result.
+  writeItem(`revealed:${reading.id}`, reading.sections.length);
+  lastResult = { readingId: reading.id, attempt, results, clearedBoss };
+  showAttempts();
+  applyExamMode();
+  showToast(
+    clearedBoss
+      ? 'Boss cleared: the next world is open.'
+      : attempt.passed
+        ? 'Passed.'
+        : 'Not yet: the report shows what to work on.',
+  );
+}
+
+/** Picks a component and opens its wheel; on a phone, shows the board. */
+function showNode(id: string): void {
+  scene.selection = { type: 'node', id };
+  scene.openWheel = `node:${id}`;
+  if (isPhoneLayout()) setLessonOpen(false);
 }
 
 /**
@@ -941,17 +1167,14 @@ async function openCard(card: LinkCard, source: LinkSource) {
 function checkFor(
   ownerId: string,
   keys: { source: string; key: AnswerKey }[],
+  onCheck?: (typed: ReadonlyMap<string, string>) => void,
 ): HTMLElement {
   return checkSection({
     keys,
     ownerId,
     design,
-    showMe: ([id]) => {
-      scene.selection = { type: 'node', id };
-      scene.openWheel = `node:${id}`;
-      // On a phone the reading covers the board: show the board.
-      if (isPhoneLayout()) setLessonOpen(false);
-    },
+    showMe: ([id]) => showNode(id),
+    onCheck,
   });
 }
 
@@ -1207,7 +1430,8 @@ function syncNodeToolbar(): void {
   const fixOpen =
     drawerRequest?.nodeId === node.id && drawerRequest.view === 'fix';
   const offersUsers = node.kind === 'client';
-  const offersFix = needsFix(node.id) || fixOpen;
+  const examOn = document.body.classList.contains('exam-on');
+  const offersFix = !examOn && (needsFix(node.id) || fixOpen);
   // Anything but users can be taken down, or stand for several copies.
   const offersDown = node.kind !== 'client';
   if (
@@ -2087,6 +2311,9 @@ function showDataStatus(): void {
 }
 watch((arrived) => {
   showDataStatus();
+  if (arrived && !!examNow() !== document.body.classList.contains('exam-on')) {
+    void resumeExam();
+  }
   if (arrived && !map.hidden) void showMap();
   // Another device's notes or steps: show them, unless you're typing here.
   if (arrived && !drawer.contains(document.activeElement)) {
@@ -2096,6 +2323,20 @@ watch((arrived) => {
 });
 showDataStatus();
 startSyncing();
+
+/** An exam left running (a reload, another device) carries on. */
+async function resumeExam(): Promise<void> {
+  const exam = examNow();
+  if (
+    exam &&
+    (currentReading?.type !== 'reading' ||
+      currentReading.reading.id !== exam.readingId)
+  ) {
+    await openReading({ url: exam.readingUrl, title: exam.title });
+  }
+  applyExamMode();
+}
+if (examNow()) void resumeExam();
 
 exportDataButton.addEventListener('click', () => {
   const url = URL.createObjectURL(

@@ -79,6 +79,13 @@ export function readItem<T>(key: string): T | undefined {
   return value === null ? undefined : (value as T);
 }
 
+/** Every item whose key starts with `prefix`, deleted ones left out. */
+export function itemsWithPrefix<T>(prefix: string): [string, T][] {
+  return Object.entries(items)
+    .filter(([key, item]) => key.startsWith(prefix) && item.value !== null)
+    .map(([key, item]) => [key, item.value as T]);
+}
+
 /** Saves a change here at once, and syncs it soon. Null deletes. */
 export function writeItem(key: string, value: unknown): void {
   items = { ...items, [key]: { value, updatedAt: Date.now() } };
@@ -109,6 +116,8 @@ export async function sync(): Promise<void> {
   try {
     const response = await fetch(`${import.meta.env.BASE_URL}api/sync`, {
       method: 'POST',
+      // Finishes even if the page is closing, so a last change isn't lost.
+      keepalive: true,
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ items: changedSince(serverHas, items) }),
     });
@@ -129,9 +138,9 @@ export async function sync(): Promise<void> {
 export function startSyncing(): void {
   void sync();
   window.addEventListener('online', () => void sync());
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') void sync();
-  });
+  // Back to the app: take in other devices' changes. Leaving it (switching
+  // apps, closing the tab): send this one's at once.
+  document.addEventListener('visibilitychange', () => void sync());
 }
 
 export function exportData(): string {

@@ -2220,3 +2220,108 @@ kbd {
 .board:has(.nutshell:not([hidden])) .flow-panel {
   display: none;
 }
+
+/* Exams: the bar with the time left, and the aids hidden until Submit. */
+/* Under the board's own buttons, top left: clear of the drawer. */
+.exam-bar {
+  position: absolute;
+  top: 64px;
+  left: 16px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--accent-border);
+  border-radius: 12px;
+  background: var(--surface-menu);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  font-size: var(--text-ui);
+}
+
+.exam-bar[hidden] {
+  display: none;
+}
+
+.exam-bar button {
+  white-space: nowrap;
+}
+
+.exam-bar .secondary-button {
+  width: auto;
+  margin-top: 0;
+}
+
+.exam-clock {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.exam-title {
+  overflow: hidden;
+  max-width: 28ch;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.exam-on .flow-panel,
+.exam-on #advice,
+.exam-on #map-open,
+.exam-on #library-open,
+.exam-on #nutshell-open,
+.exam-on .sidebar .field:has(#template-select) {
+  display: none;
+}
+
+.exam-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.exam-controls select {
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-control);
+  border-radius: 8px;
+  background: var(--surface-node);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-ui);
+}
+
+.exam-headline {
+  margin: 8px 0 0;
+  font-size: var(--text-lede);
+  font-weight: 700;
+}
+
+.exam-passed {
+  color: var(--status-fine);
+}
+
+.exam-not-yet {
+  color: var(--status-busy);
+}
+
+/* On a phone the bar sits at the bottom, clear of the top buttons. */
+@media (max-width: 720px) {
+  .exam-bar {
+    top: auto;
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    flex-wrap: wrap;
+  }
+
+  .exam-title {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  /* Room at the end of the drawer, so the bar never hides its last lines. */
+  .exam-on .drawer {
+    padding-bottom: 140px;
+  }
+}

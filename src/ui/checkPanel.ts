@@ -40,7 +40,10 @@ function kindSelect(name: string): HTMLSelectElement {
 }
 
 /** A field for a typed answer: a number box, or the options to pick from. */
-function answerField(rule: Rule, typed: Map<string, string>): HTMLElement {
+export function answerField(
+  rule: Rule,
+  typed: Map<string, string>,
+): HTMLElement {
   const field = element('label', 'check-answer');
   field.append(
     element(
@@ -67,7 +70,7 @@ function answerField(rule: Rule, typed: Map<string, string>): HTMLElement {
   return field;
 }
 
-function resultItem(
+export function resultItem(
   result: RuleResult,
   showMe: (nodeIds: string[]) => void,
 ): HTMLElement {
@@ -248,11 +251,14 @@ export function checkSection({
   ownerId,
   design,
   showMe,
+  onCheck,
 }: {
   keys: { source: string; key: AnswerKey }[];
   ownerId: string;
   design: Design;
   showMe: (nodeIds: string[]) => void;
+  /** Told what was typed each time the design is checked. */
+  onCheck?: (typed: ReadonlyMap<string, string>) => void;
 }): HTMLElement {
   const wrapper = element('div', 'check');
   const typed = new Map<string, string>();
@@ -329,6 +335,7 @@ export function checkSection({
           () => {
             checked = true;
             render();
+            onCheck?.(typed);
           },
         ),
       );

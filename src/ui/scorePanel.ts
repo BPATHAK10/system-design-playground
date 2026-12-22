@@ -8,11 +8,8 @@ import {
   type PathLatency,
 } from '../simulation/latency.ts';
 import { formatDollars, formatMs } from '../simulation/format.ts';
-import {
-  compareSnapshots,
-  takeSnapshot,
-  type Snapshot,
-} from '../simulation/compare.ts';
+import { takeSnapshot, type Snapshot } from '../simulation/compare.ts';
+import { compareTable } from './compareTable.ts';
 import type { Grade, ScoreReport } from '../simulation/score.ts';
 import { element, foldOnPressOutside, section } from './dom.ts';
 
@@ -189,30 +186,7 @@ function compareSection(
   ];
   const { a, b } = snapshots;
   if (a && b) {
-    const table = element('div', 'compare-table');
-    const head = element('div', 'compare-row compare-head');
-    head.append(
-      element('span', 'compare-label'),
-      element('span', '', `A (${a.takenAt})`),
-      element('span', '', `B (${b.takenAt})`),
-    );
-    table.append(head);
-    for (const row of compareSnapshots(a, b)) {
-      const line = element('div', 'compare-row');
-      const value = (text: string, better: boolean) =>
-        element(
-          'span',
-          better ? 'compare-better' : '',
-          better ? `${text} ✓` : text,
-        );
-      line.append(
-        element('span', 'compare-label', row.label),
-        value(`A: ${row.a}`, row.better === 'a'),
-        value(`B: ${row.b}`, row.better === 'b'),
-      );
-      table.append(line);
-    }
-    content.push(table);
+    content.push(compareTable(a, b));
   } else if (a || b) {
     const saved = a ? 'A' : 'B';
     const missing = a ? 'B' : 'A';

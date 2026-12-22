@@ -124,6 +124,19 @@ of a lesson or reading ticks its level, synced with the rest of your data.
 The first world is open; clearing a boss opens the next. Levels and bosses
 from personal copies only count where those copies exist.
 
+### Practice and exams
+
+Practice is the app as it is: every aid on. Each **Check my design** on a
+question with a key is saved as a practice attempt. **Start exam** (on a
+question with a key; 45 minutes by default) clears the board, one Undo away,
+and hides hints, Fix, the flow check, the score, the estimates' working, the
+answer steps, the Library and the Map until **Submit**. When time runs out it
+submits by itself. The result (`src/simulation/exam.ts`) needs a grade of B or
+better and 7 in 10 of the key's checks right (close numbers count half),
+including any traffic the question states; a pass on a boss clears it and
+opens the next world. Either way the answer steps unlock. **Your attempts**
+lists every attempt at the question, and compares any two side by side.
+
 ## Your data: notes, rules and progress
 
 Everything you write or reveal is saved in the browser at once, and synced to
