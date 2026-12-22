@@ -13,8 +13,13 @@ export const SNAP_RADIUS = 44;
 
 type PortFilter = (port: PortRef) => boolean;
 
-export function portAt(nodes: DesignNode[], point: Point): PortRef | null {
-  return nearestPort(nodes, point, PORT_GRAB_RADIUS, () => true);
+/** The port under the pointer; `reach` is wider for a finger. */
+export function portAt(
+  nodes: DesignNode[],
+  point: Point,
+  reach = PORT_GRAB_RADIUS,
+): PortRef | null {
+  return nearestPort(nodes, point, reach, () => true);
 }
 
 /**

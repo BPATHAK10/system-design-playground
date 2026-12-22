@@ -119,6 +119,18 @@ several components, and Shift- or Cmd-click adds or removes one: Delete
 removes them all and dragging one moves them all, each as one Undo. A
 component's drawer lists the Library readings that name it or its examples.
 
+**On an iPad**, the sidebar slides in from ☰ and the drawer stays on the
+right, so the board keeps most of the screen; zoom buttons sit at the side.
+With an **Apple Pencil**, the Pencil edits precisely (drag parts, draw
+cables, draw a selection box on empty board) and, once it has been used,
+fingers only pan, pinch and tap. Touches while the Pencil is down, or just
+after, are taken for a resting palm and ignored. A tapped part shows its
+ports, and a finger reaches them from further away. Pencil hover (iPad Pro,
+M2 and later) works like a mouse. **Sketch** draws freehand over the board
+(Pencil pressure sets the line's width) in four colours, with an eraser;
+sketches are saved with the board, its export and Undo. Notes and answers
+take Scribble, so handwriting turns into text.
+
 Six parts came from what the sources name most: Notification Service,
 Service Discovery, Graph Database, Geospatial Index, Data Warehouse and
 Batch Processing. Batch jobs run on a schedule over stored data, so the

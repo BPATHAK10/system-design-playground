@@ -41,3 +41,12 @@ test('ports that cannot accept the cable are skipped', () => {
   const notServer = (port: { nodeId: string }) => port.nodeId !== 'server';
   assert.equal(findSnapTarget(nodes, { x: 90, y: 0 }, notServer), null);
 });
+
+test('a finger reaches a port from further away than a mouse', () => {
+  const near = { x: 110, y: 2 };
+  assert.equal(portAt(nodes, near), null);
+  assert.deepEqual(portAt(nodes, near, 24), {
+    nodeId: 'server',
+    side: 'right',
+  });
+});

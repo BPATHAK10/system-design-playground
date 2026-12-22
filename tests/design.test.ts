@@ -374,3 +374,36 @@ test('several components move together by the same amount', () => {
   design.moveNodes([a.id, b.id], { x: 10, y: -20 });
   assert.deepEqual([a.x, a.y, b.x, b.y, c.x, c.y], [10, -20, 110, 30, 500, 0]);
 });
+
+const line = (x: number, y: number) => ({
+  points: [x, y, 0.5, x + 40, y, 0.8],
+  color: '#e0e0e0',
+  width: 3,
+});
+
+test('a sketch is part of the board: undone, cleared and counted in its bounds', () => {
+  const design = new Design();
+  const before = design.snapshot();
+  design.sketches.push(line(500, 500));
+  assert.deepEqual(design.bounds(), {
+    left: 500,
+    top: 500,
+    right: 540,
+    bottom: 500,
+  });
+  design.restore(before);
+  assert.equal(design.sketches.length, 0);
+  design.sketches.push(line(0, 0));
+  design.clear();
+  assert.equal(design.sketches.length, 0);
+});
+
+test('the eraser finds the strokes it touches, and they can be removed', () => {
+  const design = new Design();
+  design.sketches.push(line(0, 0), line(0, 100));
+  assert.deepEqual(design.strokesNear({ x: 38, y: 3 }, 10), [0]);
+  assert.deepEqual(design.strokesNear({ x: 300, y: 300 }, 10), []);
+  design.removeStrokes([0]);
+  assert.equal(design.sketches.length, 1);
+  assert.equal(design.sketches[0].points[1], 100);
+});

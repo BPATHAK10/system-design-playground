@@ -65,11 +65,24 @@ export interface Group {
   height: number;
 }
 
+/**
+ * A freehand line drawn over the board, like a pen on paper: a note, an
+ * arrow, a circle round something. The simulation ignores it.
+ */
+export interface Stroke {
+  /** x, y and pen pressure (0 to 1) for each point, one after another. */
+  points: number[];
+  color: string;
+  /** Line width at full pressure, in board units. */
+  width: number;
+}
+
 /** A full copy of the board's contents, used for undo. */
 export interface DesignSnapshot {
   nodes: DesignNode[];
   cables: Cable[];
   groups: Group[];
+  sketches: Stroke[];
 }
 
 export interface Bounds {
@@ -105,22 +118,44 @@ export class Design {
   nodes: DesignNode[] = [];
   cables: Cable[] = [];
   groups: Group[] = [];
+  sketches: Stroke[] = [];
   private lastId = 0;
 
   clear(): void {
     this.nodes = [];
     this.cables = [];
     this.groups = [];
+    this.sketches = [];
   }
 
   snapshot(): DesignSnapshot {
-    const { nodes, cables, groups } = this;
-    return structuredClone({ nodes, cables, groups });
+    const { nodes, cables, groups, sketches } = this;
+    return structuredClone({ nodes, cables, groups, sketches });
   }
 
   restore(snapshot: DesignSnapshot): void {
-    const { nodes, cables, groups } = structuredClone(snapshot);
-    Object.assign(this, { nodes, cables, groups });
+    const { nodes, cables, groups, sketches } = structuredClone(snapshot);
+    Object.assign(this, { nodes, cables, groups, sketches: sketches ?? [] });
+  }
+
+  /** Strokes that pass within `reach` of a point, nearest last drawn first. */
+  strokesNear(point: Point, reach: number): number[] {
+    const near: number[] = [];
+    this.sketches.forEach((stroke, index) => {
+      const { points } = stroke;
+      for (let i = 0; i < points.length; i += 3) {
+        if (Math.hypot(points[i] - point.x, points[i + 1] - point.y) <= reach) {
+          near.push(index);
+          return;
+        }
+      }
+    });
+    return near.reverse();
+  }
+
+  removeStrokes(indices: number[]): void {
+    const gone = new Set(indices);
+    this.sketches = this.sketches.filter((_, index) => !gone.has(index));
   }
 
   addNode(kind: string, position: Point, label?: string): DesignNode {
@@ -307,6 +342,16 @@ export class Design {
         right: group.x + group.width,
         bottom: group.y + group.height,
       })),
+      ...this.sketches.map(({ points }) => {
+        const xs = points.filter((_, i) => i % 3 === 0);
+        const ys = points.filter((_, i) => i % 3 === 1);
+        return {
+          left: Math.min(...xs),
+          top: Math.min(...ys),
+          right: Math.max(...xs),
+          bottom: Math.max(...ys),
+        };
+      }),
     ];
     if (boxes.length === 0) return null;
     return {

@@ -15,6 +15,11 @@ body {
   margin: 0;
 }
 
+/* No double-tap zoom on buttons (the board handles its own gestures). */
+html {
+  touch-action: manipulation;
+}
+
 body {
   display: grid;
   grid-template-columns: 280px 1fr;
@@ -389,6 +394,10 @@ kbd {
   width: 100%;
   height: 100%;
   touch-action: none;
+  /* A long press on the board selects no text and opens no callout. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .drawer {
@@ -1482,7 +1491,11 @@ kbd {
 }
 
 /* Phones: the sidebar becomes a menu and the drawer a bottom sheet. */
-@media (max-width: 720px) {
+/*
+ * Phones and tablets (iPads in either orientation): the sidebar slides over
+ * the board from a menu button, so the board keeps the whole width.
+ */
+@media (max-width: 1180px) {
   body {
     grid-template-columns: 1fr;
   }
@@ -1529,7 +1542,22 @@ kbd {
     box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
     cursor: pointer;
   }
+}
 
+/* Tablets keep the drawer on the right in landscape, a little narrower. */
+@media (min-width: 721px) and (max-width: 1180px) {
+  :root {
+    --drawer-width: 380px;
+  }
+
+  /* Beside the menu button. */
+  .board-actions {
+    top: 12px;
+    left: 62px;
+  }
+}
+
+@media (max-width: 720px) {
   .drawer {
     top: auto;
     left: 8px;
@@ -1581,6 +1609,18 @@ kbd {
     max-height: 38vh;
   }
 
+  .board:has(.drawer:not([hidden])) .zoom-controls {
+    top: 25%;
+  }
+
+  .nutshell-signal {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+
+/* Zoom buttons wherever fingers are the pointer: phones and tablets. */
+@media (max-width: 720px), (pointer: coarse) {
   /* Mid-height, where the thumb rests; above the bottom sheet when open. */
   .zoom-controls {
     position: absolute;
@@ -1595,10 +1635,6 @@ kbd {
     background: var(--panel);
     box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
     overflow: hidden;
-  }
-
-  .board:has(.drawer:not([hidden])) .zoom-controls {
-    top: 25%;
   }
 
   .zoom-controls button {
@@ -1619,10 +1655,12 @@ kbd {
   .zoom-controls button:active {
     background: var(--panel-raised);
   }
+}
 
-  .nutshell-signal {
-    grid-template-columns: 1fr;
-    gap: 2px;
+/* On a tablet the drawer stays on the right: the buttons keep left of it. */
+@media (min-width: 721px) and (pointer: coarse) {
+  .board:has(.drawer:not([hidden])) .zoom-controls {
+    right: calc(var(--drawer-width) + 28px);
   }
 }
 
@@ -2618,6 +2656,25 @@ kbd {
   display: none;
 }
 
+.sketch-swatch {
+  width: 30px;
+  height: 30px;
+  border: 2px solid var(--border-control);
+  border-radius: 50%;
+  background: var(--swatch);
+  cursor: pointer;
+}
+
+.sketch-swatch[aria-pressed='true'] {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.sketch-bar .secondary-button[aria-pressed='true'] {
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
 .picked-bar .secondary-button {
   width: auto;
   margin: 0;
@@ -2724,5 +2781,43 @@ kbd {
   /* Room at the end of the drawer, so the bar never hides its last lines. */
   .exam-on .drawer {
     padding-bottom: 140px;
+  }
+}
+
+/*
+ * A tablet held upright: the drawer is a sheet along the bottom, so a
+ * design keeps the full width above it. Full screen raises it to the top.
+ * Last in the file, so it wins over the side-drawer rules above.
+ */
+@media (min-width: 721px) and (max-width: 1180px) and (orientation: portrait) {
+  .drawer {
+    top: auto;
+    left: 12px;
+    right: 12px;
+    bottom: 12px;
+    width: auto;
+    max-height: 46%;
+  }
+
+  .drawer.drawer-wide {
+    top: 72px;
+    left: 12px;
+    max-height: none;
+  }
+
+  .board:has(.drawer:not([hidden])) .flow-panel,
+  .board:has(.drawer:not([hidden])) .score-panel,
+  .board:has(.drawer:not([hidden])) .estimate-panel {
+    right: 16px;
+  }
+
+  .board:has(.drawer:not([hidden])) .traffic-panel {
+    right: 16px;
+    bottom: calc(46% + 24px);
+  }
+
+  .board:has(.drawer:not([hidden])) .zoom-controls {
+    top: 30%;
+    right: 12px;
   }
 }

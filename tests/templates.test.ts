@@ -237,3 +237,24 @@ test('copies must be a whole number from one up', () => {
   );
   assert.deepEqual(problems, ['Node "server" needs a whole number of copies']);
 });
+
+test('a sketch travels with the board when exported and loaded', () => {
+  const design = new Design();
+  loadTemplate(design, tinyTemplate());
+  design.sketches.push({
+    points: [1, 2, 0.5, 30, 40, 1],
+    color: '#ffb454',
+    width: 3,
+  });
+  const again = new Design();
+  loadTemplate(again, toTemplate(design));
+  assert.deepEqual(again.sketches, design.sketches);
+  assert.equal('sketches' in toTemplate(new Design()), false);
+});
+
+test('a sketch that is not a list of points is refused', () => {
+  const bad = tinyTemplate({
+    sketches: [{ points: [1, 2], color: '#fff', width: 3 }],
+  });
+  assert.ok(validateTemplate(bad).some((problem) => /Sketch 1/.test(problem)));
+});

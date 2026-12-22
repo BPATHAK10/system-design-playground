@@ -5,6 +5,7 @@ import {
   type Group,
   type PortRef,
   type Side,
+  type Stroke,
 } from './design.ts';
 
 export interface Lesson {
@@ -41,6 +42,8 @@ export interface Template {
   groups?: Group[];
   nodes: TemplateNode[];
   cables: TemplateCable[];
+  /** Freehand lines drawn over the board. */
+  sketches?: Stroke[];
 }
 
 /** Lists every problem in a template; an empty list means it is valid. */
@@ -58,6 +61,16 @@ export function validateTemplate(template: Template): string[] {
     if (copies !== undefined && !(Number.isInteger(copies) && copies >= 1)) {
       problems.push(`Node "${node.id}" needs a whole number of copies`);
     }
+  }
+
+  for (const [i, stroke] of (template.sketches ?? []).entries()) {
+    const fine =
+      Array.isArray(stroke?.points) &&
+      stroke.points.length % 3 === 0 &&
+      stroke.points.every(Number.isFinite) &&
+      typeof stroke.color === 'string' &&
+      Number.isFinite(stroke.width);
+    if (!fine) problems.push(`Sketch ${i + 1} isn't a list of points`);
   }
 
   const connected = new Set<string>();
@@ -89,6 +102,7 @@ export function loadTemplate(design: Design, template: Template): void {
 
   design.clear();
   design.groups = (template.groups ?? []).map((group) => ({ ...group }));
+  design.sketches = structuredClone(template.sketches ?? []);
 
   const designIds = new Map<string, string>();
   for (const node of template.nodes) {
@@ -149,6 +163,7 @@ export function toTemplate(design: Design): Template {
     groups: design.groups,
     nodes,
     cables,
+    ...(design.sketches.length > 0 ? { sketches: design.sketches } : {}),
   };
 }
 

@@ -19,6 +19,7 @@ import {
   type DesignNode,
   type Group,
   type PortRef,
+  type Stroke,
 } from '../model/design.ts';
 import {
   displaceCurve,
@@ -177,6 +178,7 @@ export function render(
   drawWaitingAndDropped(ctx, scene.design, traffic, dotRadius, following);
   drawPorts(ctx, scene);
   if (scene.draft) drawDraft(ctx, scene.design, scene.draft);
+  for (const stroke of scene.design.sketches) drawStroke(ctx, stroke);
   if (scene.marquee) drawMarquee(ctx, scene.marquee, camera.scale);
 
   if (scene.design.nodes.length === 0) {
@@ -291,6 +293,43 @@ function drawWaitingAndDropped(
       dot.followed,
       following && !dot.followed,
     );
+  }
+}
+
+/**
+ * A freehand line, thicker where the Pencil pressed harder, smoothed through
+ * the midpoints of its points.
+ */
+function drawStroke(ctx: CanvasRenderingContext2D, stroke: Stroke): void {
+  const { points, color, width } = stroke;
+  const count = points.length / 3;
+  const at = (i: number) => ({
+    x: points[i * 3],
+    y: points[i * 3 + 1],
+    weight: width * (0.35 + 0.65 * points[i * 3 + 2]),
+  });
+  ctx.strokeStyle = color;
+  ctx.fillStyle = color;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  if (count === 1 || (count === 2 && points[0] === points[3])) {
+    const dot = at(0);
+    ctx.beginPath();
+    ctx.arc(dot.x, dot.y, dot.weight, 0, Math.PI * 2);
+    ctx.fill();
+    return;
+  }
+  let from = at(0);
+  for (let i = 1; i < count; i++) {
+    const point = at(i);
+    const next = i + 1 < count ? at(i + 1) : point;
+    const end = { x: (point.x + next.x) / 2, y: (point.y + next.y) / 2 };
+    ctx.beginPath();
+    ctx.moveTo(from.x, from.y);
+    ctx.quadraticCurveTo(point.x, point.y, end.x, end.y);
+    ctx.lineWidth = point.weight;
+    ctx.stroke();
+    from = { ...end, weight: point.weight };
   }
 }
 
@@ -726,7 +765,12 @@ function drawPorts(ctx: CanvasRenderingContext2D, scene: Scene): void {
       draft !== null &&
       node.id !== draft.from.nodeId &&
       !design.areConnected(draft.from.nodeId, node.id);
-    if (!acceptsDraft && scene.hoveredNodeId !== node.id) continue;
+    // Hovered, or selected: a finger can't hover, so a tap shows them.
+    const shown =
+      acceptsDraft ||
+      scene.hoveredNodeId === node.id ||
+      isSelected(scene, 'node', node.id);
+    if (!shown) continue;
 
     const color = nodeColor(node);
     for (const side of SIDES) {

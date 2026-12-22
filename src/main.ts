@@ -150,6 +150,9 @@ type Gesture =
   // A box dragged out to pick components; `adding` keeps what was picked.
   | { type: 'boxing'; start: Point; adding: boolean }
   | { type: 'moving-picked'; last: Point; moved: boolean }
+  // A freehand line being drawn, or strokes being rubbed out.
+  | { type: 'sketching' }
+  | { type: 'erasing'; recorded: boolean }
   | {
       type: 'resizing-group';
       index: number;
@@ -191,6 +194,8 @@ const blankBoardButton = document.querySelector<HTMLElement>('#blank-board')!;
 const tidyUpButton = document.querySelector<HTMLElement>('#tidy-up')!;
 const addGroupButton = document.querySelector<HTMLElement>('#add-group')!;
 const selectBoxButton = document.querySelector<HTMLElement>('#select-box')!;
+const sketchButton = document.querySelector<HTMLElement>('#sketch')!;
+const sketchBar = document.querySelector<HTMLElement>('#sketch-bar')!;
 const pickedBar = document.querySelector<HTMLElement>('#picked-bar')!;
 const pickedCount = document.querySelector<HTMLElement>('#picked-count')!;
 const backToNutshellButton =
@@ -291,6 +296,12 @@ const ERROR_TOAST_MS = 10000;
 const LONG_PRESS_MS = 500;
 // Pointer travel (screen pixels) that turns a press into a drag.
 const DRAG_SLOP = 6;
+// Touches this soon after the Pencil lifts are taken for a resting palm.
+const PALM_MS = 500;
+// A finger is wider than a mouse pointer or a Pencil tip.
+const TOUCH_PORT_REACH = 24;
+const SKETCH_COLORS = ['#e0e0e0', '#ffb454', '#ff7a90', '#8fe3ff'];
+const SKETCH_WIDTH = 3;
 
 const design = new Design();
 const undoHistory = new UndoHistory();
@@ -327,6 +338,18 @@ let traceShowing = '';
 const picked = scene.picked as Set<string>;
 // Select mode: a drag on empty board draws a box (touch screens have no Shift).
 let selectMode = false;
+// Sketch mode: the Pencil (or mouse, or a finger on a screen with no Pencil)
+// draws freehand over the board; the eraser rubs strokes out.
+let sketchMode = false;
+let erasing = false;
+let sketchColor = SKETCH_COLORS[0];
+// Once a Pencil has touched the board, fingers only pan, pinch and tap, as
+// with iPadOS's "Only draw with Apple Pencil". Touches while the Pencil is
+// down, or just after, are a resting palm, and are ignored.
+let penSeen = false;
+let penDown = false;
+let penLiftedAt = -Infinity;
+const ignoredPointers = new Set<number>();
 let gesture: Gesture = { type: 'idle' };
 // Every pointer pressed on the board, by id, in client pixels, so a
 // second finger turns the press into a pinch.
@@ -456,6 +479,92 @@ function setSelectMode(on: boolean): void {
   if (on) setGroupMode(false);
 }
 selectBoxButton.addEventListener('click', () => setSelectMode(!selectMode));
+
+function setSketchMode(on: boolean): void {
+  sketchMode = on;
+  sketchButton.ariaPressed = String(on);
+  sketchBar.hidden = !on;
+  if (on) {
+    setGroupMode(false);
+    setSelectMode(false);
+    scene.selection = null;
+    picked.clear();
+  }
+  showSketchTools();
+}
+sketchButton.addEventListener('click', () => setSketchMode(!sketchMode));
+
+function showSketchTools(): void {
+  for (const button of sketchBar.querySelectorAll<HTMLElement>(
+    '[data-color]',
+  )) {
+    button.ariaPressed = String(
+      !erasing && button.dataset.color === sketchColor,
+    );
+  }
+  sketchBar
+    .querySelector<HTMLElement>('[data-action="erase"]')!
+    .setAttribute('aria-pressed', String(erasing));
+}
+sketchBar.addEventListener('click', (event) => {
+  const button = (event.target as Element).closest<HTMLElement>('button');
+  if (!button) return;
+  if (button.dataset.color) {
+    sketchColor = button.dataset.color;
+    erasing = false;
+  }
+  if (button.dataset.action === 'erase') erasing = !erasing;
+  if (button.dataset.action === 'clear' && design.sketches.length > 0) {
+    undoHistory.record(design);
+    design.sketches = [];
+    showToast('Sketch cleared', { undo: true });
+  }
+  if (button.dataset.action === 'done') setSketchMode(false);
+  showSketchTools();
+});
+for (const color of SKETCH_COLORS) {
+  const swatch = document.createElement('button');
+  swatch.type = 'button';
+  swatch.className = 'sketch-swatch';
+  swatch.dataset.color = color;
+  swatch.style.setProperty('--swatch', color);
+  swatch.ariaLabel = `Draw in ${color}`;
+  sketchBar.insertBefore(
+    swatch,
+    sketchBar.querySelector('[data-action="erase"]'),
+  );
+}
+
+/** A Pencil's pressure; a mouse or finger draws at half pressure. */
+function pressureOf(event: PointerEvent): number {
+  const pressure = event.pointerType === 'pen' ? event.pressure : 0.5;
+  return Math.round(Math.min(1, Math.max(0.05, pressure)) * 100) / 100;
+}
+
+const rounded = (point: Point): [number, number] => [
+  Math.round(point.x * 10) / 10,
+  Math.round(point.y * 10) / 10,
+];
+
+/** Adds a point to the line being drawn, skipping ones too close to tell. */
+function addSketchPoint(point: Point, pressure: number): void {
+  const stroke = design.sketches.at(-1);
+  if (!stroke) return;
+  const { points } = stroke;
+  const [x, y] = [points.at(-3)!, points.at(-2)!];
+  if (Math.hypot(point.x - x, point.y - y) < 1.5 / scene.camera.scale) return;
+  points.push(...rounded(point), pressure);
+}
+
+/** Rubs out every stroke under the eraser: one Undo for the whole rub. */
+function eraseAt(point: Point): void {
+  if (gesture.type !== 'erasing') return;
+  const near = design.strokesNear(point, 10 / scene.camera.scale);
+  if (near.length === 0) return;
+  if (!gesture.recorded) undoHistory.record(design);
+  gesture.recorded = true;
+  design.removeStrokes(near);
+}
 
 /** One picked component is simply the selection; several have no wheel. */
 function settlePicked(): void {
@@ -1945,14 +2054,20 @@ copyJsonButton.addEventListener('click', async () => {
 function visibleBoardSize(): { width: number; height: number } {
   const { width, height } = boardSize();
   if (drawer.hidden) return { width, height };
-  return isPhoneLayout()
+  return bottomSheet.matches
     ? { width, height: height - drawer.offsetHeight - DRAWER_GAP }
     : { width: width - DRAWER_SPACE, height };
 }
 
-/** Phones get the menu button, the bottom sheet and tap-for-info. */
+// Phones get the bottom sheet and tap-for-info. Tablets share the menu
+// button, and the bottom sheet when held upright.
+const phoneScreen = matchMedia('(max-width: 720px)');
+const bottomSheet = matchMedia(
+  '(max-width: 720px), (max-width: 1180px) and (orientation: portrait)',
+);
+
 function isPhoneLayout(): boolean {
-  return menuToggle.offsetParent !== null;
+  return phoneScreen.matches;
 }
 
 function boardSize() {
@@ -1998,10 +2113,67 @@ function canPlugInto(from: PortRef) {
 
 canvas.addEventListener('pointerdown', (event) => {
   if (event.button !== 0) return;
-  canvas.setPointerCapture(event.pointerId);
+  const isTouch = event.pointerType === 'touch';
+  if (event.pointerType === 'pen') {
+    penDown = true;
+    if (!penSeen) {
+      penSeen = true;
+      showToast(
+        'Apple Pencil: draw and edit with it. Fingers pan, pinch and tap.',
+      );
+    }
+    // A palm that landed first is let go of.
+    if (gesture.type === 'panning' || gesture.type === 'pinching') {
+      gesture = { type: 'idle' };
+    }
+    activePointers.clear();
+  } else if (
+    isTouch &&
+    (penDown || performance.now() - penLiftedAt < PALM_MS)
+  ) {
+    ignoredPointers.add(event.pointerId);
+    return;
+  }
+  try {
+    canvas.setPointerCapture(event.pointerId);
+  } catch {
+    // Events made up by tests have no real pointer to capture.
+  }
   pointer = toWorld(event);
   activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   if (activePointers.size >= 2) return startPinch();
+
+  // With a Pencil about, a finger selects what it taps but only ever pans.
+  const fingerOnly = isTouch && penSeen;
+  if (sketchMode && !fingerOnly) {
+    scene.selection = null;
+    picked.clear();
+    if (erasing) {
+      gesture = { type: 'erasing', recorded: false };
+      eraseAt(pointer);
+    } else {
+      undoHistory.record(design);
+      design.sketches.push({
+        points: [...rounded(pointer), pressureOf(event)],
+        color: sketchColor,
+        width: SKETCH_WIDTH,
+      });
+      gesture = { type: 'sketching' };
+    }
+    return;
+  }
+  if (fingerOnly) {
+    const node = design.nodeAt(pointer);
+    const cable = node ? null : design.cableAt(pointer);
+    picked.clear();
+    scene.selection = node
+      ? { type: 'node', id: node.id }
+      : cable
+        ? { type: 'cable', id: cable.id }
+        : null;
+    gesture = { type: 'panning', last: { x: event.clientX, y: event.clientY } };
+    return;
+  }
 
   if (groupMode) {
     scene.selection = null;
@@ -2011,14 +2183,18 @@ canvas.addEventListener('pointerdown', (event) => {
 
   const additive = event.shiftKey || event.metaKey || event.ctrlKey;
   const pressedNode = design.nodeAt(pointer);
-  const onPort = portAt(design.nodes, pointer) !== null;
+  const reach = isTouch ? TOUCH_PORT_REACH : undefined;
+  const onPort = portAt(design.nodes, pointer, reach) !== null;
   const onEmpty =
     !pressedNode &&
     !onPort &&
     !design.cableAt(pointer) &&
     design.groupHandleAt(pointer) < 0;
-  // Select mode, or Shift on empty board: drag out a box.
-  if (onEmpty && (selectMode || event.shiftKey)) {
+  // Select mode, Shift, or the Pencil on empty board: drag out a box.
+  if (
+    onEmpty &&
+    (selectMode || event.shiftKey || event.pointerType === 'pen')
+  ) {
     gesture = { type: 'boxing', start: pointer, adding: event.shiftKey };
     scene.marquee = rectBetween(pointer, pointer);
     return;
@@ -2051,7 +2227,7 @@ canvas.addEventListener('pointerdown', (event) => {
     }
   }
 
-  const port = portAt(design.nodes, pointer);
+  const port = portAt(design.nodes, pointer, reach);
   // Shift-dragging a port picks up its newest cable instead of a new one.
   const newestCable = port && design.cablesAtPort(port).at(-1);
   if (event.shiftKey && port && newestCable) {
@@ -2178,6 +2354,18 @@ canvas.addEventListener('dblclick', (event) => {
 });
 
 canvas.addEventListener('pointermove', (event) => {
+  if (ignoredPointers.has(event.pointerId)) return;
+  if (gesture.type === 'sketching' || gesture.type === 'erasing') {
+    // A Pencil sends many points between frames: keep them all, smooth.
+    const events = event.getCoalescedEvents?.() ?? [];
+    for (const each of events.length > 0 ? events : [event]) {
+      const point = toWorld(each);
+      if (gesture.type === 'erasing') eraseAt(point);
+      else addSketchPoint(point, pressureOf(each));
+    }
+    pointer = toWorld(event);
+    return;
+  }
   pointer = toWorld(event);
   if (activePointers.has(event.pointerId)) {
     activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -2265,10 +2453,22 @@ canvas.addEventListener('pointermove', (event) => {
 });
 
 canvas.addEventListener('pointerup', (event) => {
+  if (ignoredPointers.has(event.pointerId)) return;
+  if (event.pointerType === 'pen') {
+    penDown = false;
+    penLiftedAt = performance.now();
+  }
   activePointers.delete(event.pointerId);
   if (gesture.type === 'pinching') return liftPinchFinger();
   cancelLongPress();
   if (gesture.type === 'drawing-group') finishGroup(gesture.start, pointer);
+  if (gesture.type === 'sketching') {
+    // A tap leaves a dot: the same point twice.
+    const stroke = design.sketches.at(-1);
+    if (stroke && stroke.points.length === 3) {
+      stroke.points.push(...stroke.points);
+    }
+  }
   if (gesture.type === 'boxing') {
     finishBox(gesture.start, pointer, gesture.adding);
   }
@@ -2400,7 +2600,9 @@ let pressStart: Point | null = null;
 let pressedItem: string | null = null;
 
 canvas.addEventListener('pointerdown', (event) => {
-  if (gesture.type === 'pinching') return;
+  if (gesture.type === 'pinching' || ignoredPointers.has(event.pointerId)) {
+    return;
+  }
   pressStart = { x: event.clientX, y: event.clientY };
   // Ports, corners and drawing select nothing to open a wheel for.
   pressedItem =
@@ -2410,6 +2612,7 @@ canvas.addEventListener('pointerdown', (event) => {
 });
 
 canvas.addEventListener('pointerup', (event) => {
+  if (ignoredPointers.delete(event.pointerId)) return;
   const clicked = pressStart !== null && !draggedPastSlop(event);
   scene.openWheel =
     clicked && pressedItem === selectionKey() ? pressedItem : null;
@@ -2438,6 +2641,11 @@ function isWheelOpen(): boolean {
 // The browser took the touch over (or the finger left the screen's
 // reach): drop it without finishing a cable or group.
 canvas.addEventListener('pointercancel', (event) => {
+  if (ignoredPointers.delete(event.pointerId)) return;
+  if (event.pointerType === 'pen') {
+    penDown = false;
+    penLiftedAt = performance.now();
+  }
   activePointers.delete(event.pointerId);
   if (gesture.type === 'pinching') return liftPinchFinger();
   cancelLongPress();
@@ -2524,6 +2732,7 @@ window.addEventListener('keydown', (event) => {
     shortcuts.open = false;
     setGroupMode(false);
     setSelectMode(false);
+    setSketchMode(false);
     picked.clear();
     scene.marquee = null;
     scene.draft = null;
