@@ -1,0 +1,22 @@
+# Development: the Vite dev server with hot reload, running on this folder.
+#   docker compose -f compose.dev.yaml up
+# Then open http://localhost:5173/app/, or http://<this computer's IP>:5173/app/
+# from a phone on the same Wi-Fi.
+services:
+  app:
+    image: node:22-alpine
+    working_dir: /app
+    # A clean install on every start keeps dependencies in step with the lock
+    # file without ever writing to it.
+    command: sh -c "npm ci --no-audit --no-fund && npm run dev -- --host 0.0.0.0"
+    environment:
+      NPM_CONFIG_UPDATE_NOTIFIER: 'false'
+    ports:
+      - '5173:5173'
+    volumes:
+      - .:/app
+      # Linux builds of the dependencies, kept apart from the folder's own.
+      - node_modules:/app/node_modules
+
+volumes:
+  node_modules:

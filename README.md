@@ -21,6 +21,21 @@ npm run check     # types, formatting and tests: run before pushing
 
 `npm run build` makes the site in `dist/`; `npm run preview` serves it.
 
+Or, with only Docker installed:
+
+```sh
+docker compose -f compose.dev.yaml up    # the same dev server, with hot reload
+```
+
+It is also reachable from a phone on the same Wi-Fi at
+`http://<this computer's IP>:5173/app/` (on a Mac: `ipconfig getifaddr en0`).
+
+### Personal copies of course material
+
+`npm run fetch-sources` saves the free chapters of ByteByteGo's _System Design
+Interview_ into `public/private-content/` for personal study. Git and Docker
+images ignore that folder: it must never be published.
+
 ## I want to…
 
 | I want to…                                    | Do this                                                                                                         |
@@ -33,7 +48,7 @@ npm run check     # types, formatting and tests: run before pushing
 | Change the _In a nutshell_ page               | Edit `src/content/nutshell.json`                                                                                |
 | Change how busy things get                    | `capacity` in a component's JSON, or the rules in `src/simulation/load.ts`                                      |
 | Change the landing page                       | `index.html` and `src/landing/`                                                                                 |
-| Publish                                       | Push to `main`                                                                                                  |
+| Publish                                       | Run the **Deploy to GitHub Pages** workflow by hand (see _Publishing_)                                          |
 
 ## Where things live
 
@@ -145,8 +160,10 @@ node --test tests/load.test.ts     # one file
 
 ## Publishing
 
-Every push to `main` runs `npm run check`, builds and deploys to GitHub Pages
-(`.github/workflows/deploy.yml`). Pull requests get the same checks from
+Deploying to GitHub Pages is started by hand: **Actions → Deploy to GitHub
+Pages → Run workflow** runs `npm run check`, builds and deploys
+(`.github/workflows/deploy.yml`). Pushes don't deploy. Pull requests and
+pushes to `main` get the same checks from
 `.github/workflows/check.yml`. One-time setup: **Settings → Pages →
 Source: GitHub Actions**. For a custom domain, set `base` to `'/'` in
 `vite.config.ts` and add the domain to `public/CNAME`.

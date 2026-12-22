@@ -1,10 +1,10 @@
-# Builds the site and publishes it to GitHub Pages on every push to main.
+# Builds the site and publishes it to GitHub Pages, only when started by hand
+# (Actions → Deploy to GitHub Pages → Run workflow). Pushes don't deploy: this
+# fork stays unpublished until the original project has a license.
 # One-time setup: Settings → Pages → Source: GitHub Actions.
 name: Deploy to GitHub Pages
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 permissions:
