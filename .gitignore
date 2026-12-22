@@ -1,2 +1,4 @@
 node_modules
 dist
+# Copies of copyrighted pages for personal study (npm run fetch-sources).
+public/private-content
