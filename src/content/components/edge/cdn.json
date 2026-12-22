@@ -5,6 +5,7 @@
   "category": "edge",
   "capacity": 1000000,
   "redundant": true,
+  "aliases": ["edge cache", "static files", "content delivery"],
   "info": {
     "what": "A network of servers around the world that keeps copies of your files close to users.",
     "why": "Images, videos and scripts load much faster from nearby, and your own servers handle far less traffic.",

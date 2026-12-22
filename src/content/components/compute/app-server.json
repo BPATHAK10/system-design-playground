@@ -4,6 +4,7 @@
   "badge": "APP",
   "category": "compute",
   "capacity": 700,
+  "aliases": ["web server", "backend", "microservice"],
   "info": {
     "what": "Runs your application's code: the business logic.",
     "why": "It receives a request, applies your rules (log in, place an order), talks to databases and other services, and sends back the answer.",

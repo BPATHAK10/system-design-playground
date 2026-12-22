@@ -6,6 +6,7 @@ import {
   type Reading,
 } from '../content/library.ts';
 import type { Block, Inline, ListItem } from '../sources/article.ts';
+import { formatNumber } from '../simulation/format.ts';
 import { element, section } from './dom.ts';
 import { readItem, writeItem } from './userStore.ts';
 
@@ -142,6 +143,14 @@ export interface ReadingOptions {
   extras?: HTMLElement[];
   /** An exam: the question only, no answer steps. */
   exam?: boolean;
+  /** Full page: a button back to where it was opened, instead of Board. */
+  backLabel?: string;
+  /** Buttons beside Board, such as the layout switch. */
+  actions?: HTMLElement[];
+  /** Shown once every step is revealed: the answer, put on the board. */
+  answerBoard?: HTMLElement;
+  /** Called when the last step is revealed. */
+  onAllRevealed?: () => void;
 }
 
 // How many steps of each question have been revealed, kept with your data.
@@ -160,7 +169,15 @@ export function renderReading(
   options: ReadingOptions = {},
 ): void {
   // In an exam only the question shows: no answer steps, nothing to reveal.
-  const { lead, extras = [], exam = false } = options;
+  const {
+    lead,
+    extras = [],
+    exam = false,
+    backLabel,
+    actions = [],
+    answerBoard,
+    onAllRevealed,
+  } = options;
   const question = reading.kind === 'question';
   const shown = exam
     ? 0
@@ -172,15 +189,12 @@ export function renderReading(
     `${reading.source} · ${reading.author} · ${reading.license}${reading.license === 'CC BY 4.0' ? ' · adapted: split into steps' : ''} · `,
     link('Read the original ↗', reading.url),
   );
-  const board = element('button', 'secondary-button reading-board', 'Board');
-  board.setAttribute('type', 'button');
-  board.addEventListener('click', onBoard);
-
   const children: HTMLElement[] = [
+    ...(backLabel ? [backButton(backLabel, onBoard)] : []),
     element('p', 'eyebrow', question ? 'Question' : 'Reading'),
-    element('h2', 'drawer-title', reading.title),
+    element(backLabel ? 'h1' : 'h2', 'drawer-title', reading.title),
     credit,
-    board,
+    readingActions(backLabel ? [] : [boardButton(onBoard)], actions),
   ];
   if (reading.notice)
     children.push(element('p', 'reading-notice', reading.notice));
@@ -207,6 +221,7 @@ export function renderReading(
       container.querySelectorAll('.drawer-section')[shown]?.scrollIntoView({
         block: 'start',
       });
+      if (shown + 1 === reading.sections.length) onAllRevealed?.();
     });
     children.push(
       element(
@@ -227,10 +242,78 @@ export function renderReading(
       writeItem(revealedKey(reading.id), null);
       renderReading(container, reading, readingUrl, onBoard, options);
     });
+    if (answerBoard) children.push(answerBoard);
     children.push(again);
   }
   children.push(...extras, notesField(reading.id));
   container.replaceChildren(...children);
+}
+
+/**
+ * Puts an answer key's design on the board, saying what comes from the key
+ * and what the playground filled in.
+ */
+export function answerBoardSection({
+  source,
+  wired,
+  sizedFor,
+  put,
+}: {
+  /** Whose answer key it is. */
+  source: string;
+  /** Parts the key doesn't connect, by name. */
+  wired: string[];
+  /** The daily users the key states, if any. */
+  sizedFor: number | null;
+  put: () => void;
+}): HTMLElement {
+  const button = element(
+    'button',
+    'fix-action reading-answer-board',
+    'Put the answer on the board',
+  );
+  button.setAttribute('type', 'button');
+  button.addEventListener('click', put);
+  const notes = [
+    `The parts and paths ${source}'s answer key quotes${sizedFor ? `, at the ${formatNumber(sizedFor)} daily users it states, with copies added until they hold, even on the worst day` : ''}.`,
+    ...(wired.length
+      ? [
+          `The source doesn't say how ${listOf(wired)} connect${wired.length === 1 ? 's' : ''}, so ${wired.length === 1 ? "it's" : "they're"} wired the way the lesson boards wire ${wired.length === 1 ? 'it' : 'them'}.`,
+        ]
+      : []),
+    'Your board is one Undo away, and kept as A in Score → Compare.',
+  ];
+  return section('The answer on the board', [
+    ...notes.map((note) => element('p', 'score-note', note)),
+    button,
+  ]);
+}
+
+function listOf(names: string[]): string {
+  return names.length < 2
+    ? names.join('')
+    : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`;
+}
+
+/** Board only shows on a phone, where a reading covers the board. */
+function boardButton(onBoard: () => void): HTMLElement {
+  const board = element('button', 'secondary-button reading-board', 'Board');
+  board.setAttribute('type', 'button');
+  board.addEventListener('click', onBoard);
+  return board;
+}
+
+function backButton(label: string, onBack: () => void): HTMLElement {
+  const back = element('button', 'secondary-button reading-back', label);
+  back.setAttribute('type', 'button');
+  back.addEventListener('click', onBack);
+  return back;
+}
+
+function readingActions(...groups: HTMLElement[][]): HTMLElement {
+  const row = element('div', 'reading-actions');
+  row.append(...groups.flat());
+  return row;
 }
 
 /**
@@ -243,20 +326,18 @@ export function renderLinkCard(
   source: LinkSource,
   onBoard: () => void,
   extras: HTMLElement[] = [],
+  actions: HTMLElement[] = [],
 ): void {
   const open = link(
     `Open on ${source.name} ↗`,
     card.url,
     'fix-action reading-open',
   );
-  const board = element('button', 'secondary-button reading-board', 'Board');
-  board.setAttribute('type', 'button');
-  board.addEventListener('click', onBoard);
   const children: HTMLElement[] = [
     element('p', 'eyebrow', `Question · ${source.name}`),
     element('h2', 'drawer-title', card.title),
     element('p', 'reading-credit', source.why),
-    board,
+    readingActions([boardButton(onBoard)], actions),
     open,
   ];
   const frame = document.createElement('iframe');

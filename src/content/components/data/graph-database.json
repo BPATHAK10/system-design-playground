@@ -1,0 +1,32 @@
+{
+  "id": "graph-database",
+  "label": "Graph Database",
+  "badge": "GR",
+  "category": "data",
+  "capacity": 1500,
+  "aliases": ["social graph", "relationships", "friends"],
+  "info": {
+    "what": "Stores things and the connections between them, and follows those connections fast.",
+    "why": "Questions like friends of friends, or who to follow next, take many joins in SQL but one short walk along the connections in a graph.",
+    "analogy": "A pinboard of photos joined by string: you follow the strings instead of searching lists.",
+    "examples": ["Neo4j", "Amazon Neptune", "JanusGraph"],
+    "samples": [
+      {
+        "type": "table",
+        "caption": "People, and how they're connected",
+        "columns": ["from", "connection", "to"],
+        "rows": [
+          ["Ana", "FOLLOWS", "Bruno"],
+          ["Bruno", "FOLLOWS", "Carla"],
+          ["Ana", "FRIENDS_WITH", "Dani"]
+        ]
+      },
+      {
+        "type": "code",
+        "caption": "People Ana might know: followed by someone she follows",
+        "language": "cypher",
+        "code": "MATCH (me:User {name: \"Ana\"})\n  -[:FOLLOWS]->()-[:FOLLOWS]->(them)\nWHERE NOT (me)-[:FOLLOWS]->(them)\nRETURN them.name LIMIT 5;"
+      }
+    ]
+  }
+}

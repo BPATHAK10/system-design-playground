@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>System Design Playground: see what breaks at scale</title>
+    <title>System Design Playground: build it, break it, fix it</title>
     <meta
       name="description"
-      content="A free, hands-on board for learning system design. Wire up servers, databases and queues, set how many people use it, and see what breaks and how to fix it."
+      content="Learn system design by building it: wire up servers, caches and queues, send millions of users through them, watch where requests pile up, then take on real interview questions."
     />
     <meta name="theme-color" content="#121212" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -15,17 +15,8 @@
     <meta property="og:title" content="System Design Playground" />
     <meta
       property="og:description"
-      content="Wire up servers, databases and queues, send a million users through them, and see what breaks."
+      content="Build it, break it, fix it: system design you can see."
     />
-    <meta
-      property="og:url"
-      content="https://joaogeraldes.github.io/system-design-playground/"
-    />
-    <meta
-      property="og:image"
-      content="https://joaogeraldes.github.io/system-design-playground/og-image.png"
-    />
-    <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -39,222 +30,103 @@
       <a class="wordmark" href="./"
         ><img src="/logo.svg" alt="" />System Design Playground</a
       >
-      <nav class="repo-links" aria-label="The project on GitHub">
-        <a href="https://github.com/JoaoGeraldes/system-design-playground"
-          >Source on GitHub</a
-        >
-        <a
-          class="repo-stat"
-          data-stat="stars"
-          href="https://github.com/JoaoGeraldes/system-design-playground/stargazers"
-          hidden
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true">
-            <path
-              fill="currentColor"
-              d="M8 1.5l1.9 4.1 4.5.5-3.4 3 1 4.5L8 11.3l-4 2.3 1-4.5-3.4-3 4.5-.5z"
-            />
-          </svg>
-          <span class="repo-stat-count"></span>
-        </a>
-      </nav>
+      <a class="button button-small" href="app/">Open the playground</a>
     </header>
 
     <main>
       <section class="hero">
-        <h1>See what breaks when a million people use your design.</h1>
-        <p class="lede">
-          Drag servers, databases and queues onto a board, wire them up and set
-          how many people use it each day. Every part shows how busy it gets,
-          and anything that turns red comes with a fix to try.
-        </p>
-        <div class="actions">
-          <a class="button button-primary" href="app/">Open the playground</a>
-          <a class="button" href="app/#start-simple">Start with the basics</a>
-        </div>
-      </section>
-
-      <section class="before-after" aria-label="The same users, two designs">
-        <figure class="board board-before">
-          <figcaption>
-            <span class="dot dot-over" aria-hidden="true">✕</span>
-            <span
-              ><strong>One server, one database.</strong> On its busiest day, 1
-              million daily users send about 1,700 requests a second. The server
-              handles about 700, so people get errors.</span
-            >
-          </figcaption>
-          <img
-            src="/src/landing/before.webp"
-            width="769"
-            height="127"
-            alt="A board with Users connected to one App Server and one Database. Both are marked too busy and the users show errors."
-          />
-        </figure>
-
-        <div class="change">
-          <svg class="rope" viewBox="0 0 48 120" aria-hidden="true">
-            <defs>
-              <linearGradient id="rope" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0" style="stop-color: var(--status-over)" />
-                <stop offset="1" style="stop-color: var(--status-fine)" />
-              </linearGradient>
-            </defs>
-            <path
-              d="M24 4 C 24 44, 6 70, 24 116"
-              fill="none"
-              stroke="url(#rope)"
-              stroke-width="3"
-              stroke-linecap="round"
-            />
-          </svg>
-          <p>
-            A load balancer shares people across four servers, a cache answers
-            most reads, and a shard router splits the data over two databases.
+        <div class="hero-text">
+          <h1>
+            Learn system design by building it, breaking it and fixing it.
+          </h1>
+          <p class="lede">
+            Wire up servers, caches and queues, send millions of people through
+            them, and watch where requests pile up. Then take on real interview
+            questions, one world at a time.
           </p>
-        </div>
-
-        <figure class="board">
-          <figcaption>
-            <span class="dot dot-fine" aria-hidden="true">✓</span>
-            <span
-              ><strong>Four servers, a cache and two shards.</strong> The same
-              day and the same people. Every part stays under 75% busy, so
-              answers stay fast.</span
+          <div class="actions">
+            <a class="button button-primary" href="app/#start-simple"
+              >Start with the basics</a
             >
+            <a class="button" href="app/">Open a blank board</a>
+          </div>
+        </div>
+        <figure class="scene">
+          <canvas id="scene" aria-hidden="true"></canvas>
+          <figcaption id="scene-caption" aria-live="polite">
+            A thousand people and one server: every request gets a quick answer.
           </figcaption>
-          <img
-            src="/src/landing/after.webp"
-            width="1005"
-            height="394"
-            loading="lazy"
-            alt="A board with Users, a Load Balancer, four App Servers, a Cache, a Shard Router and two database shards. Every part has room to spare and the users get fast answers."
-          />
         </figure>
       </section>
 
-      <section>
-        <h2>How it works</h2>
-        <ol class="steps">
-          <li>
-            <strong>Pick a board.</strong> Start from a lesson, a classic system
-            or a blank board, and drag in what you need.
+      <section class="story" aria-labelledby="story-title">
+        <h2 id="story-title">How it works</h2>
+        <ol class="beats">
+          <li class="beat" style="--color: var(--cat-compute)">
+            <span class="beat-number" aria-hidden="true">1</span>
+            <h3>Build</h3>
+            <p>
+              Drag servers, databases, caches and queues onto a board, and wire
+              them up the way requests should travel.
+            </p>
+            <p class="how">
+              Search the palette, then drag from the edge of one part to
+              another.
+            </p>
           </li>
-          <li>
-            <strong>Set the traffic.</strong> Choose how many people use it each
-            day, from 10 to 10 million, and try the worst day: a rush with three
-            times the usual traffic.
+          <li class="beat" style="--color: var(--cat-edge)">
+            <span class="beat-number" aria-hidden="true">2</span>
+            <h3>Simulate</h3>
+            <p>
+              Set how many people use it, then try the worst day or a sudden
+              spike. Requests flow as dots, wait at busy parts and fail where
+              something gives.
+            </p>
+            <p class="how">
+              Turn on Show traffic, then Follow one to time a single request.
+            </p>
           </li>
-          <li>
-            <strong>Fix what turns red.</strong> Click anything busy and open
-            Fix to see what to try, with a link to the board that explains it.
+          <li class="beat" style="--color: var(--cat-data)">
+            <span class="beat-number" aria-hidden="true">3</span>
+            <h3>Learn</h3>
+            <p>
+              Interview questions and readings from trusted sources. Answers
+              stay hidden until you ask, one step at a time, and can be put on
+              the board to compare with yours.
+            </p>
+            <p class="how">
+              Open the Library: a question starts on an empty board beside it.
+            </p>
+          </li>
+          <li class="beat" style="--color: var(--cat-routing)">
+            <span class="beat-number" aria-hidden="true">4</span>
+            <h3>Prove it</h3>
+            <p>
+              Five worlds of lessons, each ending in bosses: real interview
+              questions, answered in a timed exam and graded on your design and
+              your numbers.
+            </p>
+            <p class="how">
+              Open the Map. Clear a boss with a B or better, and the next world
+              opens.
+            </p>
           </li>
         </ol>
-      </section>
-
-      <section class="ways-in">
-        <h2>Two ways in</h2>
-        <div class="paths">
-          <div>
-            <h3>Foundations</h3>
-            <p>
-              Follow Marmita, a lunch-ordering app in Lisbon, from its first
-              server to millions of users. Each story answers one question.
-            </p>
-            <ol class="boards">
-              <li>
-                <a href="app/#start-simple"
-                  >Do we need more than one server yet?</a
-                >
-              </li>
-              <li>
-                <a href="app/#more-users">How do we handle more users?</a>
-              </li>
-              <li>
-                <a href="app/#stay-up"
-                  >How do we stay up when something breaks?</a
-                >
-              </li>
-              <li>
-                <a href="app/#database-bottleneck"
-                  >How do we keep the database from becoming the bottleneck?</a
-                >
-              </li>
-              <li>
-                <a href="app/#slow-work"
-                  >How do we keep slow work from slowing users down?</a
-                >
-              </li>
-              <li>
-                <a href="app/#easy-to-change"
-                  >How do we keep it easy to change?</a
-                >
-              </li>
-              <li>
-                <a href="app/#costs">How do we keep costs under control?</a>
-              </li>
-              <li>
-                <a href="app/#know-its-working">How do we know it's working?</a>
-              </li>
-            </ol>
-          </div>
-          <div>
-            <h3>Templates</h3>
-            <p>
-              Classic designs, the kind interviews ask about, each with the
-              problem, why the design works and what to remember.
-            </p>
-            <ul class="boards">
-              <li><a href="app/#hello-world">Hello World</a></li>
-              <li><a href="app/#too-many-users">Too many users</a></li>
-              <li><a href="app/#db-melting">The DB is melting</a></li>
-              <li><a href="app/#reads-vs-writes">Reads vs writes</a></li>
-              <li><a href="app/#slow-tasks">Slow tasks</a></li>
-              <li><a href="app/#url-shortener">URL shortener</a></li>
-              <li><a href="app/#api-gateway">API gateway & rate limits</a></li>
-              <li><a href="app/#news-feed">News feed</a></li>
-              <li><a href="app/#chat-app">Chat app</a></li>
-              <li><a href="app/#video-upload">Video upload</a></li>
-              <li><a href="app/#global-scale">Global scale</a></li>
-              <li><a href="app/#ride-hailing">Ride-hailing</a></li>
-              <li><a href="app/#payments">Payments</a></li>
-              <li><a href="app/#observability">Finding problems</a></li>
-            </ul>
-          </div>
-        </div>
-      </section>
-
-      <section>
-        <h2>Who it's for</h2>
-        <p>
-          People learning system design, and engineers warming up before an
-          interview. It's free, needs no account and runs in your browser. The
-          numbers are rough on purpose: they show which part runs out of room
-          first, not how many servers to buy.
-        </p>
-        <p class="note">
-          Best on a laptop or desktop: the board needs a mouse or trackpad.
-        </p>
-      </section>
-
-      <section id="contributors" hidden>
-        <h2>Contributors</h2>
-        <p>
-          Thanks to everyone who has helped build it.
-          <a href="https://github.com/JoaoGeraldes/system-design-playground"
-            >Join in on GitHub</a
-          >.
-        </p>
-        <ul class="contributors"></ul>
       </section>
     </main>
 
     <footer class="site-footer">
       <p>
-        Made by João Geraldes.
+        Built on
         <a href="https://github.com/JoaoGeraldes/system-design-playground"
-          >Source on GitHub</a
-        >.
+          >João Geraldes' System Design Playground</a
+        ><span class="repo-stat" data-stat="stars" hidden>
+          ★ <span class="repo-stat-count"></span></span
+        >. Questions and answers come from the
+        <a href="https://github.com/donnemartin/system-design-primer"
+          >System Design Primer</a
+        >
+        (Donne Martin, CC BY 4.0) and the sources you add.
       </p>
     </footer>
     <script type="module" src="/src/landing/main.ts"></script>

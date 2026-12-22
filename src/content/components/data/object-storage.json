@@ -5,6 +5,7 @@
   "category": "data",
   "capacity": 1000000,
   "redundant": true,
+  "aliases": ["blob", "file storage", "s3", "media", "images", "video"],
   "info": {
     "what": "Stores files of any size, like images, videos and backups, which you fetch by name.",
     "why": "Cheap, practically unlimited and very durable. The right home for big files that don't belong in a database.",

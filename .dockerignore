@@ -4,4 +4,4 @@ dist
 .github
 *.md
 public/private-content
-data
+/data

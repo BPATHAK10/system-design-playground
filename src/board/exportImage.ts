@@ -35,8 +35,12 @@ export function boardToPng(
     load,
     down,
     resizingGroup: null,
+    picked: new Set(),
+    marquee: null,
     flow,
     time: 0,
+    trafficTime: 0,
+    traffic: null,
   };
   render(canvas.getContext('2d')!, scene, {
     width,

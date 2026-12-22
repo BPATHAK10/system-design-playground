@@ -44,11 +44,29 @@ import {
   usersOf,
   USER_LEVELS,
   COPY_LEVELS,
+  formatRequests,
+  requestRoutes,
+  requestsFrom,
   type Scenario,
 } from './simulation/load.ts';
+import { computeLatency } from './simulation/latency.ts';
+import { dotsPerSecond, tripReport } from './simulation/requests.ts';
+import {
+  STEP_SECONDS,
+  TrafficRun,
+  travelSecondsFor,
+  type TrafficWorld,
+} from './board/traffic.ts';
+import { polylineLength } from './board/flow.ts';
+import { renderTrace, renderWaiting } from './ui/trafficTrace.ts';
 import { renderLesson } from './ui/lesson.ts';
 import { renderLibrary } from './ui/library.ts';
-import { renderLinkCard, renderReading } from './ui/reading.ts';
+import {
+  answerBoardSection,
+  renderLinkCard,
+  renderReading,
+} from './ui/reading.ts';
+import { buildAnswerBoard, usualWiring } from './simulation/answerBoard.ts';
 import { checkSection } from './ui/checkPanel.ts';
 import { renderMap, type MapTarget } from './ui/map.ts';
 import {
@@ -60,7 +78,7 @@ import {
   type ExamState,
 } from './ui/exam.ts';
 import { gradeAttempt, type Attempt } from './simulation/exam.ts';
-import type { RuleResult } from './simulation/answerKey.ts';
+import { ON_THE_BOARD, type RuleResult } from './simulation/answerKey.ts';
 import {
   bossKey,
   CASE_STUDIES,
@@ -83,10 +101,12 @@ import type { AnswerKey } from './simulation/answerKey.ts';
 import {
   keyUrl,
   loadLibrary,
+  readingsAbout,
   type LinkCard,
   type LinkSource,
   type Reading,
   type Shelf,
+  type ShelvedItem,
 } from './content/library.ts';
 import { renderNutshell } from './ui/nutshell.ts';
 import { DRAG_FORMAT, renderPalette } from './ui/palette.ts';
@@ -127,6 +147,9 @@ type Gesture =
       moved: boolean;
     }
   | { type: 'drawing-group'; start: Point }
+  // A box dragged out to pick components; `adding` keeps what was picked.
+  | { type: 'boxing'; start: Point; adding: boolean }
+  | { type: 'moving-picked'; last: Point; moved: boolean }
   | {
       type: 'resizing-group';
       index: number;
@@ -167,11 +190,21 @@ const advice = createAdvice(document.querySelector<HTMLElement>('#advice')!);
 const blankBoardButton = document.querySelector<HTMLElement>('#blank-board')!;
 const tidyUpButton = document.querySelector<HTMLElement>('#tidy-up')!;
 const addGroupButton = document.querySelector<HTMLElement>('#add-group')!;
+const selectBoxButton = document.querySelector<HTMLElement>('#select-box')!;
+const pickedBar = document.querySelector<HTMLElement>('#picked-bar')!;
+const pickedCount = document.querySelector<HTMLElement>('#picked-count')!;
 const backToNutshellButton =
   document.querySelector<HTMLElement>('#back-to-nutshell')!;
 const toast = document.querySelector<HTMLElement>('#toast')!;
 const shortcuts = document.querySelector<HTMLDetailsElement>('#shortcuts')!;
-const legend = document.querySelector<HTMLDetailsElement>('#legend')!;
+const trafficPanel = document.querySelector<HTMLElement>('#traffic-panel')!;
+const trafficPlay = document.querySelector<HTMLElement>('#traffic-play')!;
+const trafficStep = document.querySelector<HTMLElement>('#traffic-step')!;
+const trafficSpeed =
+  document.querySelector<HTMLSelectElement>('#traffic-speed')!;
+const trafficFollow = document.querySelector<HTMLElement>('#traffic-follow')!;
+const trafficScale = document.querySelector<HTMLElement>('#traffic-scale')!;
+const trafficTrace = document.querySelector<HTMLElement>('#traffic-trace')!;
 const nodeToolbar = document.querySelector<HTMLElement>('#node-toolbar')!;
 const groupToolbar = document.querySelector<HTMLElement>('#group-toolbar')!;
 layoutRadialMenu(nodeToolbar);
@@ -216,6 +249,9 @@ const libraryContent = document.querySelector<HTMLElement>('#library-content')!;
 const libraryOpenButton = document.querySelector<HTMLElement>('#library-open')!;
 const libraryCloseButton =
   document.querySelector<HTMLElement>('#library-close')!;
+const reader = document.querySelector<HTMLElement>('#reader')!;
+const readerContent = document.querySelector<HTMLElement>('#reader-content')!;
+const readerCloseButton = document.querySelector<HTMLElement>('#reader-close')!;
 const toastMessage = document.querySelector<HTMLElement>('#toast-message')!;
 const toastAction = document.querySelector<HTMLElement>('#toast-action')!;
 const boardElement = document.querySelector<HTMLElement>('.board')!;
@@ -275,7 +311,22 @@ const scene: Scene = {
   draft: null,
   flow: { ...settings.flow },
   time: 0,
+  picked: new Set(),
+  marquee: null,
+  trafficTime: 0,
+  traffic: null,
 };
+// Requests as dots, while traffic is shown. Still, for those who ask for
+// less motion, until they press play.
+const traffic = new TrafficRun();
+traffic.playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+let lastFrame = 0;
+// What the follow panel shows, so it's only redrawn when that changes.
+let traceShowing = '';
+// Components picked together with a box, or Shift, Cmd or Ctrl-click.
+const picked = scene.picked as Set<string>;
+// Select mode: a drag on empty board draws a box (touch screens have no Shift).
+let selectMode = false;
 let gesture: Gesture = { type: 'idle' };
 // Every pointer pressed on the board, by id, in client pixels, so a
 // second finger turns the press into a pinch.
@@ -295,7 +346,14 @@ let currentReading:
       attempts: HTMLElement;
       openedAt: number;
     }
-  | { type: 'card'; card: LinkCard; source: LinkSource; check: HTMLElement }
+  | {
+      type: 'card';
+      card: LinkCard;
+      source: LinkSource;
+      check: HTMLElement;
+      /** A key that answers the same question, to put on the board. */
+      answer: { source: string; key: AnswerKey } | null;
+    }
   | null = null;
 // The last graded attempt, shown at the top of its question until another.
 let lastResult: {
@@ -387,9 +445,56 @@ function editGroupName(groupIndex: number): void {
 function setGroupMode(on: boolean): void {
   groupMode = on;
   addGroupButton.ariaPressed = String(on);
+  if (on) setSelectMode(false);
   if (!on) scene.groupDraft = null;
 }
 addGroupButton.addEventListener('click', () => setGroupMode(!groupMode));
+
+function setSelectMode(on: boolean): void {
+  selectMode = on;
+  selectBoxButton.ariaPressed = String(on);
+  if (on) setGroupMode(false);
+}
+selectBoxButton.addEventListener('click', () => setSelectMode(!selectMode));
+
+/** One picked component is simply the selection; several have no wheel. */
+function settlePicked(): void {
+  if (picked.size === 1) {
+    const [id] = picked;
+    picked.clear();
+    scene.selection = { type: 'node', id };
+  } else if (picked.size > 1) {
+    scene.selection = null;
+  }
+}
+
+function finishBox(start: Point, end: Point, adding: boolean): void {
+  scene.marquee = null;
+  setSelectMode(false);
+  if (!adding) picked.clear();
+  if (adding && scene.selection?.type === 'node') {
+    picked.add(scene.selection.id);
+  }
+  scene.selection = null;
+  for (const node of design.nodesIn(rectBetween(start, end))) {
+    picked.add(node.id);
+  }
+  settlePicked();
+}
+
+/** "3 selected", with Delete, while several components are picked. */
+function syncPickedBar(): void {
+  for (const id of picked) {
+    if (!design.nodes.some((node) => node.id === id)) picked.delete(id);
+  }
+  pickedBar.hidden = picked.size < 2;
+  setText(pickedCount, `${picked.size} selected`);
+}
+pickedBar.addEventListener('click', (event) => {
+  const action = (event.target as Element).closest('button')?.dataset.action;
+  if (action === 'delete') deleteSelection();
+  if (action === 'clear') picked.clear();
+});
 
 tidyUpButton.addEventListener('click', () => {
   if (design.nodes.length === 0) return;
@@ -493,6 +598,7 @@ function fillTemplateSelect(): void {
  */
 function openTemplate(id: string): void {
   setGroupMode(false);
+  boardFor = null;
   currentSection =
     SECTIONS.find(({ templates }) =>
       templates.some((candidate) => candidate.id === id),
@@ -529,6 +635,7 @@ function presentBoard(hash: string): void {
 function showImportedBoard(board: Template): void {
   setNutshellOpen(false);
   setGroupMode(false);
+  boardFor = null;
   undoHistory.record(design);
   currentTemplate = null;
   currentSection = null;
@@ -698,6 +805,28 @@ window.addEventListener('drop', (event) => {
   showToast('Drop the file onto the board to import it.');
 });
 
+const WIDE_KEY = 'pref:question-wide';
+const questionWide = () => readItem<boolean>(WIDE_KEY) === true;
+
+/** A question sits beside the board, or covers it to be read full screen. */
+function layoutToggle(): HTMLElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'secondary-button reading-layout';
+  const show = () => {
+    const wide = questionWide();
+    button.textContent = wide ? 'Side by side' : 'Full screen';
+    button.ariaPressed = String(wide);
+    drawer.classList.toggle('drawer-wide', wide);
+  };
+  button.addEventListener('click', () => {
+    writeItem(WIDE_KEY, questionWide() ? null : true);
+    show();
+  });
+  show();
+  return button;
+}
+
 /**
  * The drawer explains the selected component; with nothing selected it
  * shows the template's lesson, unless the lesson was closed.
@@ -726,12 +855,25 @@ function syncDrawer(): void {
   drawer.hidden = showing === '';
   // On a phone a reading takes the whole screen; Board switches back.
   drawer.classList.toggle('drawer-reading', showLesson && !!currentReading);
+  drawer.classList.toggle(
+    'drawer-wide',
+    showLesson && !!currentReading && questionWide(),
+  );
 
   const backToBoard = () => setLessonOpen(false);
   if (node && drawerRequest!.view === 'fix') {
     renderFix(node.id);
   } else if (node) {
-    renderComponentInfo(drawerContent, findKind(node.kind), node.label);
+    const kind = findKind(node.kind);
+    renderComponentInfo(
+      drawerContent,
+      kind,
+      node.label,
+      readingsAbout(kind, libraryItems()).map((item) => ({
+        title: item.title,
+        open: () => void openReading(item),
+      })),
+    );
   } else if (showLesson && currentReading?.type === 'reading') {
     const { reading, url, check, key, attempts } = currentReading;
     const exam = examNow();
@@ -739,11 +881,19 @@ function syncDrawer(): void {
       renderReading(drawerContent, reading, url, backToBoard, {
         extras: [examQuestions(key, examTyped)],
         exam: true,
+        actions: [layoutToggle()],
       });
     } else {
       const showMe = ([id]: string[]) => showNode(id);
       const result = lastResult?.readingId === reading.id ? lastResult : null;
+      const answer = key ? { source: reading.source, key } : null;
       renderReading(drawerContent, reading, url, backToBoard, {
+        actions: [layoutToggle()],
+        answerBoard: answer ? answerControl(answer) : undefined,
+        // Revealing the whole answer fills an empty board with it.
+        onAllRevealed: () => {
+          if (answer && design.nodes.length === 0) putAnswerOnBoard(answer);
+        },
         lead: result
           ? examReport(
               result.attempt,
@@ -755,7 +905,13 @@ function syncDrawer(): void {
         extras: [
           ...(check ? [check] : []),
           ...(key && !exam
-            ? [startExamControl(isBoss(reading.id), (m) => startExam(m))]
+            ? [
+                startExamControl(
+                  isBoss(reading.id),
+                  (m) => startExam(m),
+                  lockedUntil(reading.id),
+                ),
+              ]
             : []),
           attempts,
           doneControl({ reading: reading.id }),
@@ -763,8 +919,15 @@ function syncDrawer(): void {
       });
     }
   } else if (showLesson && currentReading?.type === 'card') {
-    const { card, source, check } = currentReading;
-    renderLinkCard(drawerContent, card, source, backToBoard, [check]);
+    const { card, source, check, answer } = currentReading;
+    renderLinkCard(
+      drawerContent,
+      card,
+      source,
+      backToBoard,
+      [check, ...(answer ? [answerControl(answer)] : [])],
+      [layoutToggle()],
+    );
   } else if (showLesson) {
     renderLesson(drawerContent, currentTemplate!, currentSection!, [
       doneControl({ board: currentTemplate!.id }),
@@ -802,6 +965,7 @@ menuBackdrop.addEventListener('click', () => setMenuOpen(false));
 /** The Nutshell page covers the board; its address is #nutshell. */
 function setNutshellOpen(open: boolean): void {
   if (open) setLibraryOpen(false);
+  if (open) setReaderOpen(false);
   nutshell.hidden = !open;
   nutshellOpenButton.ariaPressed = String(open);
   setMenuOpen(false);
@@ -858,6 +1022,7 @@ function setMapOpen(open: boolean): void {
   if (open) {
     setNutshellOpen(false);
     setLibraryOpen(false);
+    setReaderOpen(false);
   }
   map.hidden = !open;
   mapOpenButton.ariaPressed = String(open);
@@ -918,7 +1083,7 @@ async function showMap(): Promise<void> {
     (target: MapTarget) => {
       const openById = (id: string) => {
         const item = items.get(id);
-        if (item) void openReading(item);
+        if (item) void openReading(item, 'map');
       };
       if ('boss' in target) return openById(target.boss);
       const { level } = target;
@@ -926,39 +1091,113 @@ async function showMap(): Promise<void> {
       setMapOpen(false);
       openTemplate(level.board);
     },
-    cases ? () => void openReading(cases) : null,
+    cases ? () => void openReading(cases, 'map') : null,
   );
 }
 
+// The Library's readings once loaded, for what explains each component.
+let loadedItems: ShelvedItem[] | null = null;
+
+/** The Library's readings, or none yet: loading them redraws the drawer. */
+function libraryItems(): ShelvedItem[] {
+  if (loadedItems) return loadedItems;
+  shelves ??= loadLibrary(import.meta.env.BASE_URL, fetchJson);
+  void shelves.then((loaded) => {
+    if (loadedItems) return;
+    loadedItems = loaded.flatMap((shelf) => shelf.items);
+    drawerShowing = '';
+  });
+  return [];
+}
+
 /** The library covers the board, like the Nutshell page. */
-function setLibraryOpen(open: boolean): void {
+function setLibraryOpen(open: boolean, { keepPlace = false } = {}): void {
   if (open && !nutshell.hidden) setNutshellOpen(false);
   if (open && !map.hidden) setMapOpen(false);
+  if (open) setReaderOpen(false);
   library.hidden = !open;
   libraryOpenButton.ariaPressed = String(open);
   setMenuOpen(false);
   if (!open) return;
-  library.scrollTop = 0;
+  const place = keepPlace ? library.scrollTop : 0;
   shelves ??= loadLibrary(import.meta.env.BASE_URL, fetchJson);
-  shelves.then((loaded) =>
-    renderLibrary(libraryContent, loaded, openReading, openCard),
-  );
+  shelves.then((loaded) => {
+    renderLibrary(libraryContent, loaded, {
+      openReading: (item) => void openReading(item, 'library'),
+      openCard: (card, source) => void openCard(card, source),
+      isDone: (id) => readItem(levelKey({ reading: id })) !== undefined,
+      setDone: (id, done) =>
+        writeItem(levelKey({ reading: id }), done ? Date.now() : null),
+      isHidden: (id) => readItem(`hidden:${id}`) !== undefined,
+      setHidden: (id, hidden) =>
+        writeItem(`hidden:${id}`, hidden ? Date.now() : null),
+    });
+    library.scrollTop = place;
+  });
 }
 libraryOpenButton.addEventListener('click', () =>
   setLibraryOpen(library.hidden),
 );
 libraryCloseButton.addEventListener('click', () => setLibraryOpen(false));
 
-/** Opens a reading in the drawer, next to whatever is on the board. */
-async function openReading(item: { url: string; title: string }) {
+/** Where a full-page reading goes back to when it's closed. */
+type ReaderOrigin = 'library' | 'map' | null;
+let readerOrigin: ReaderOrigin = null;
+
+/** A reading (not a question) covers the board, full page. */
+function setReaderOpen(open: boolean): void {
+  reader.hidden = !open;
+  if (open) {
+    setMenuOpen(false);
+    reader.scrollTop = 0;
+  }
+}
+
+function closeReader(): void {
+  setReaderOpen(false);
+  if (readerOrigin === 'library') setLibraryOpen(true, { keepPlace: true });
+  if (readerOrigin === 'map') setMapOpen(true);
+  readerOrigin = null;
+}
+readerCloseButton.addEventListener('click', closeReader);
+
+function showInReader(reading: Reading, url: string, from: ReaderOrigin) {
+  readerOrigin = from;
+  library.hidden = true;
+  map.hidden = true;
+  nutshell.hidden = true;
+  renderReading(readerContent, reading, url, closeReader, {
+    backLabel:
+      from === 'library' ? '← Library' : from === 'map' ? '← Map' : '← Board',
+    extras: [doneControl({ reading: reading.id })],
+  });
+  setReaderOpen(true);
+}
+
+/**
+ * Opens a reading full page. A question opens in the drawer instead,
+ * beside an empty board to answer it on.
+ */
+async function openReading(
+  item: { url: string; title: string; kind?: Reading['kind'] },
+  from: ReaderOrigin = null,
+) {
+  // Only questions have answer keys.
   const [reading, key] = await Promise.all([
     fetchJson(item.url) as Promise<Reading | null>,
-    fetchJson(keyUrl(item.url)) as Promise<AnswerKey | null>,
+    (item.kind === 'reading'
+      ? null
+      : fetchJson(keyUrl(item.url))) as Promise<AnswerKey | null>,
   ]);
   if (!reading) {
     showToast(`Couldn't open "${item.title}".`, { error: true });
     return;
   }
+  if (reading.kind !== 'question') {
+    showInReader(reading, item.url, from);
+    return;
+  }
+  emptyBoardFor(reading.id);
   const openedAt = Date.now();
   const check =
     reading.kind === 'question'
@@ -984,6 +1223,18 @@ async function openReading(item: { url: string; title: string }) {
 
 const isBoss = (readingId: string) =>
   WORLDS.some((world) => world.bosses.includes(readingId));
+
+/** For a boss in a locked world: the world to clear first; 0 otherwise. */
+function lockedUntil(readingId: string): number {
+  const world = WORLDS.findIndex((w) => w.bosses.includes(readingId));
+  if (world <= 0) return 0;
+  const states = worldStates(WORLDS, {
+    isDone: () => false,
+    isHere: () => true,
+    isCleared: (id) => readItem(bossKey(id)) !== undefined,
+  });
+  return states[world].unlocked ? 0 : world;
+}
 
 const attemptsAt = (readingId: string) =>
   itemsWithPrefix<Attempt>(`attempt:${readingId}:`).map(([, a]) => a);
@@ -1044,6 +1295,7 @@ function startExam(minutes: number): void {
   const { reading, url } = currentReading;
   if (design.nodes.length > 0) undoHistory.record(design);
   design.clear();
+  boardFor = reading.id;
   currentTemplate = null;
   currentSection = null;
   templateSelect.value = '';
@@ -1072,6 +1324,7 @@ function applyExamMode(): void {
     setLibraryOpen(false);
     setMapOpen(false);
     setNutshellOpen(false);
+    setReaderOpen(false);
   } else {
     examBar.hide();
   }
@@ -1155,13 +1408,83 @@ async function openCard(card: LinkCard, source: LinkSource) {
       if (key) keys.push({ source: shelf.name, key });
     }
   }
+  emptyBoardFor(card.id);
   currentReading = {
     type: 'card',
     card,
     source,
     check: checkFor(card.id, keys),
+    answer:
+      keys.find(({ key }) =>
+        key.rules.some((rule) => ON_THE_BOARD.has(rule.type)),
+      ) ?? null,
   };
   showLessonFor();
+}
+
+// Parts a key doesn't connect are wired the way the lesson boards wire them.
+const ANSWER_WIRING = usualWiring(
+  SECTIONS.flatMap((section) => section.templates),
+);
+
+type KeyedAnswer = { source: string; key: AnswerKey };
+
+/** What putting a key's answer on the board would do, and a button for it. */
+function answerControl(answer: KeyedAnswer): HTMLElement {
+  const preview = buildAnswerBoard(new Design(), answer.key, ANSWER_WIRING);
+  return answerBoardSection({
+    source: answer.source,
+    wired: preview.wiredAsUsual.map((kind) => findKind(kind).label),
+    sizedFor: preview.sizedFor,
+    put: () => putAnswerOnBoard(answer),
+  });
+}
+
+/**
+ * Replaces the board with the key's answer, as one undoable step. Your
+ * board and the answer go into Score's Compare as A and B.
+ */
+function putAnswerOnBoard({ key }: KeyedAnswer): void {
+  const yours = design.nodes.length > 0 ? computeScore(design) : null;
+  if (yours) scorePanel.keep('a', design, yours, 'your board');
+  undoHistory.record(design);
+  setGroupMode(false);
+  scene.selection = null;
+  currentTemplate = null;
+  currentSection = null;
+  templateSelect.value = '';
+  buildAnswerBoard(design, key, ANSWER_WIRING);
+  presentBoard('#');
+  const answer = computeScore(design);
+  if (answer) scorePanel.keep('b', design, answer, 'the answer');
+  showToast(
+    yours
+      ? 'The answer is on the board. Score → Compare has yours as A.'
+      : 'The answer is on the board.',
+    { undo: true },
+  );
+}
+
+// The question the board was last cleared for, so reopening it keeps your
+// work on the board.
+let boardFor: string | null = null;
+
+/** A question starts on an empty board; the old one is one Undo away. */
+function emptyBoardFor(questionId: string): void {
+  if (boardFor === questionId || examNow()) return;
+  boardFor = questionId;
+  setGroupMode(false);
+  currentTemplate = null;
+  currentSection = null;
+  templateSelect.value = '';
+  down.clear();
+  if (design.nodes.length > 0 || design.groups.length > 0) {
+    undoHistory.record(design);
+    design.clear();
+    showToast('A clean board for this question', { undo: true });
+  }
+  history.replaceState(null, '', '#');
+  fitToDesign();
 }
 
 function checkFor(
@@ -1686,6 +2009,37 @@ canvas.addEventListener('pointerdown', (event) => {
     return;
   }
 
+  const additive = event.shiftKey || event.metaKey || event.ctrlKey;
+  const pressedNode = design.nodeAt(pointer);
+  const onPort = portAt(design.nodes, pointer) !== null;
+  const onEmpty =
+    !pressedNode &&
+    !onPort &&
+    !design.cableAt(pointer) &&
+    design.groupHandleAt(pointer) < 0;
+  // Select mode, or Shift on empty board: drag out a box.
+  if (onEmpty && (selectMode || event.shiftKey)) {
+    gesture = { type: 'boxing', start: pointer, adding: event.shiftKey };
+    scene.marquee = rectBetween(pointer, pointer);
+    return;
+  }
+  // Shift, Cmd or Ctrl on a component picks it too, or puts it back.
+  if (pressedNode && !onPort && additive) {
+    if (scene.selection?.type === 'node') picked.add(scene.selection.id);
+    if (!picked.delete(pressedNode.id)) picked.add(pressedNode.id);
+    settlePicked();
+    if (picked.size > 1 && picked.has(pressedNode.id)) {
+      gesture = { type: 'moving-picked', last: pointer, moved: false };
+    }
+    return;
+  }
+  // Dragging any of several picked components moves them all.
+  if (pressedNode && !onPort && picked.has(pressedNode.id)) {
+    gesture = { type: 'moving-picked', last: pointer, moved: false };
+    return;
+  }
+  picked.clear();
+
   // Corner handles sit on top of everything while a group is resized.
   if (scene.resizingGroup !== null) {
     const reach = (GROUP_CORNER_RADIUS * 2) / scene.camera.scale;
@@ -1867,6 +2221,20 @@ canvas.addEventListener('pointermove', (event) => {
       scene.groupDraft = { label: '', ...area };
       break;
     }
+    case 'boxing':
+      scene.marquee = rectBetween(gesture.start, pointer);
+      break;
+    case 'moving-picked': {
+      if (!gesture.moved && !draggedPastSlop(event)) break;
+      if (!gesture.moved) undoHistory.record(design);
+      gesture.moved = true;
+      design.moveNodes(picked, {
+        x: pointer.x - gesture.last.x,
+        y: pointer.y - gesture.last.y,
+      });
+      gesture.last = pointer;
+      break;
+    }
     case 'moving-group': {
       if (!gesture.moved && !draggedPastSlop(event)) break;
       if (!gesture.moved) undoHistory.record(design);
@@ -1901,6 +2269,9 @@ canvas.addEventListener('pointerup', (event) => {
   if (gesture.type === 'pinching') return liftPinchFinger();
   cancelLongPress();
   if (gesture.type === 'drawing-group') finishGroup(gesture.start, pointer);
+  if (gesture.type === 'boxing') {
+    finishBox(gesture.start, pointer, gesture.adding);
+  }
   const draft = scene.draft;
   if (
     gesture.type === 'drawing-cable' &&
@@ -2072,6 +2443,7 @@ canvas.addEventListener('pointercancel', (event) => {
   cancelLongPress();
   scene.draft = null;
   scene.groupDraft = null;
+  scene.marquee = null;
   pressStart = null;
   gesture = { type: 'idle' };
 });
@@ -2121,6 +2493,10 @@ window.addEventListener('keydown', (event) => {
     if (key === 'escape') setNutshellOpen(false);
     return;
   }
+  if (!reader.hidden) {
+    if (key === 'escape') closeReader();
+    return;
+  }
   if (!library.hidden) {
     if (key === 'escape') setLibraryOpen(false);
     return;
@@ -2147,6 +2523,9 @@ window.addEventListener('keydown', (event) => {
     setMenuOpen(false);
     shortcuts.open = false;
     setGroupMode(false);
+    setSelectMode(false);
+    picked.clear();
+    scene.marquee = null;
     scene.draft = null;
     scene.selection = null;
     gesture = { type: 'idle' };
@@ -2156,6 +2535,14 @@ window.addEventListener('keydown', (event) => {
 });
 
 function deleteSelection(): void {
+  if (picked.size > 0) {
+    undoHistory.record(design);
+    const count = picked.size;
+    for (const id of picked) design.removeNode(id);
+    picked.clear();
+    showToast(`Deleted ${count} components`, { undo: true });
+    return;
+  }
   const selection = scene.selection;
   if (!selection) return;
   undoHistory.record(design);
@@ -2225,7 +2612,7 @@ function updateHover(): void {
 }
 
 function cursorFor(overPort: boolean, grabbable: boolean): string {
-  if (groupMode || gesture.type === 'drawing-cable' || overPort) {
+  if (groupMode || selectMode || gesture.type === 'drawing-cable' || overPort) {
     return 'crosshair';
   }
   if (gesture.type !== 'idle') return 'grabbing';
@@ -2260,8 +2647,125 @@ function syncCableToolbar(): void {
   cableToolbar.show(cableId, pressOnScreen());
 }
 
+/** What the dots need: the routes, the load and how long each cable takes. */
+function trafficWorld(load: NonNullable<typeof scene.load>): TrafficWorld {
+  return {
+    design,
+    routes: requestRoutes(design),
+    live: requestRoutes(design, down),
+    load,
+    down,
+    scenario: scenario(),
+    travelSeconds: (from, to) => {
+      const cable = design.cables.find(
+        (c) =>
+          (c.from.nodeId === from && c.to.nodeId === to) ||
+          (c.from.nodeId === to && c.to.nodeId === from),
+      );
+      return travelSecondsFor(cable ? polylineLength(cable.rope.points) : 200);
+    },
+  };
+}
+
+/** Moves the dots on, and keeps the play, scale and follow panel current. */
+function syncTraffic(seconds: number): void {
+  const clients = design.nodes.filter((node) => node.kind === 'client');
+  trafficPanel.hidden = scene.load === null || design.nodes.length === 0;
+  if (!scene.load || clients.length === 0) {
+    scene.traffic = null;
+    if (traffic.count > 0 || traffic.followed) traffic.clear();
+    return;
+  }
+  const world = trafficWorld(scene.load);
+  traffic.tick(seconds, world);
+  if (traffic.playing) scene.trafficTime += seconds * traffic.speed;
+  scene.traffic = traffic.dots(world);
+
+  const busiest = Math.max(
+    ...clients.map((c) => requestsFrom(c, world.scenario)),
+  );
+  const perDot = busiest / dotsPerSecond(busiest);
+  setText(
+    trafficScale,
+    perDot < 1
+      ? 'Light traffic: dots come more often than requests really do.'
+      : perDot < 1.5
+        ? 'Each dot is about one request.'
+        : `Each dot stands for about ${formatRequests(perDot)} requests.`,
+  );
+  syncTrace(world);
+}
+
+function syncTrace(world: TrafficWorld): void {
+  const followed = traffic.followed;
+  const key = !followed ? '' : `${followed.trip.from}:${followed.ended}`;
+  const following = key !== '' || traceShowing === 'asked';
+  trafficTrace.hidden = !following;
+  trafficFollow.ariaPressed = String(following);
+  if (key === traceShowing || (!followed && traceShowing === 'asked')) return;
+  traceShowing = key;
+  if (!followed) return;
+  const nameOf = (id: string) => {
+    const node = design.nodes.find((candidate) => candidate.id === id);
+    return node ? (node.label ?? findKind(node.kind).label) : 'a removed part';
+  };
+  if (!followed.ended) {
+    renderWaiting(trafficTrace, nameOf(followed.trip.from), stopFollowing);
+    return;
+  }
+  const latency = computeLatency(design, world.load, world.scenario).get(
+    followed.trip.from,
+  );
+  renderTrace(trafficTrace, {
+    trip: followed.trip,
+    report: tripReport(world, followed.trip),
+    nameOf,
+    p50Ms: latency?.p50Ms ?? null,
+    p99Ms: latency?.p99Ms ?? null,
+    onAnother: followOne,
+    onStop: stopFollowing,
+  });
+}
+
+function followOne(): void {
+  traffic.follow();
+  traceShowing = 'asked';
+  trafficTrace.hidden = false;
+  renderWaiting(trafficTrace, 'the busiest users', stopFollowing);
+}
+
+function stopFollowing(): void {
+  traffic.stopFollowing();
+  traceShowing = '';
+  trafficTrace.hidden = true;
+}
+
+function showPlaying(): void {
+  setText(trafficPlay, traffic.playing ? '⏸' : '▶');
+  trafficPlay.ariaLabel = traffic.playing ? 'Pause' : 'Play';
+  trafficStep.toggleAttribute('disabled', traffic.playing);
+}
+trafficPlay.addEventListener('click', () => {
+  traffic.playing = !traffic.playing;
+  showPlaying();
+});
+trafficStep.addEventListener('click', () => {
+  if (!scene.load) return;
+  traffic.step(trafficWorld(scene.load));
+  scene.trafficTime += STEP_SECONDS;
+});
+trafficSpeed.addEventListener('change', () => {
+  traffic.speed = Number(trafficSpeed.value);
+});
+trafficFollow.addEventListener('click', () =>
+  traffic.followed || traceShowing === 'asked' ? stopFollowing() : followOne(),
+);
+showPlaying();
+
 function frame(now: number): void {
   scene.time = now / 1000;
+  const seconds = lastFrame ? Math.min(0.1, (now - lastFrame) / 1000) : 0;
+  lastFrame = now;
   design.step();
   if (scene.draft) {
     const { from, snap, rope } = scene.draft;
@@ -2272,8 +2776,8 @@ function frame(now: number): void {
   scene.load = scene.flow.enabled ? computeLoad(design, scenario()) : null;
   legendWorst.hidden = !worstToggle.checked;
   legendSpike.hidden = !spikeToggle.checked;
-  // The legend explains what traffic looks like, so it shows with it.
-  legend.hidden = scene.load === null || design.nodes.length === 0;
+  // The dots and the legend explain what traffic looks like.
+  syncTraffic(seconds);
   forgetInfoOnceDeselected();
   syncFlowPanel();
   syncDrawer();
@@ -2284,6 +2788,7 @@ function frame(now: number): void {
   // Before the wheel, which makes room above the chip.
   syncStatusChip();
   syncNodeToolbar();
+  syncPickedBar();
   forgetResizeOnceDeselected();
   syncGroupToolbar();
   // Nothing to clear on a blank board that is already showing.
@@ -2294,10 +2799,6 @@ function frame(now: number): void {
 }
 
 resize();
-// Phones have little room: the legend starts folded there.
-if (isPhoneLayout()) {
-  legend.open = false;
-}
 
 /** Where your notes, rules and progress stand: synced, or only here. */
 function showDataStatus(): void {

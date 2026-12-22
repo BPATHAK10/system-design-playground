@@ -85,7 +85,7 @@ export function renderMap(
         element(
           'p',
           'map-lock',
-          `🔒 Clear a boss of World ${i} to open this world.`,
+          `🔒 Clear a boss of World ${i} to open this world's boss exams. Its levels and bosses are open to look around and practise.`,
         ),
       );
     }
@@ -97,9 +97,7 @@ export function renderMap(
           ? level.kind
           : 'Personal copy';
       list.append(
-        entry(level.title, tag, state.unlocked && level.here, () =>
-          open({ level: level.ref }),
-        ),
+        entry(level.title, tag, level.here, () => open({ level: level.ref })),
       );
     }
     card.append(list, element('h3', 'library-group', 'Bosses'));
@@ -111,9 +109,7 @@ export function renderMap(
           ? 'Boss'
           : 'Personal copy';
       bossList.append(
-        entry(boss.title, tag, state.unlocked && boss.here, () =>
-          open({ boss: boss.id }),
-        ),
+        entry(boss.title, tag, boss.here, () => open({ boss: boss.id })),
       );
     }
     card.append(
@@ -121,7 +117,9 @@ export function renderMap(
       element(
         'p',
         'score-note',
-        'Practise a boss any time; clearing one, in exam mode, opens the next world.',
+        state.unlocked
+          ? 'Practise a boss any time; clearing one, in exam mode, opens the next world.'
+          : 'Practise a boss any time; its exam opens with this world.',
       ),
     );
     return card;

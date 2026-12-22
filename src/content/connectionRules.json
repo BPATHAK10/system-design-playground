@@ -14,7 +14,15 @@
   },
   {
     "from": ["client"],
-    "to": ["queue", "pub-sub", "stream", "worker", "shard-router"],
+    "to": [
+      "queue",
+      "pub-sub",
+      "stream",
+      "worker",
+      "shard-router",
+      "batch-processing",
+      "notification-service"
+    ],
     "problem": "Clients don't talk to background plumbing directly. It has no way to check who is asking or answer them.",
     "suggestion": "Send the client to an App Server, and let the server hand work to the queue."
   },

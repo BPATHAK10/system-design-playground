@@ -1,0 +1,32 @@
+{
+  "id": "service-discovery",
+  "label": "Service Discovery",
+  "badge": "SD",
+  "category": "routing",
+  "capacity": 100000,
+  "aliases": ["coordination", "registry", "config", "leader election"],
+  "info": {
+    "what": "Keeps a live list of which servers are up and where to reach them, and hands out shared settings.",
+    "why": "Servers come and go as you scale and as they fail. Instead of hard-coded addresses, services ask the registry, which drops any server that stops checking in. Run three or five copies: if it's down, nothing can find anything.",
+    "analogy": "A hotel front desk that always knows which rooms are taken, and by whom.",
+    "examples": ["Apache ZooKeeper", "etcd", "HashiCorp Consul"],
+    "samples": [
+      {
+        "type": "table",
+        "caption": "The registry: servers check in every few seconds",
+        "columns": ["service", "address", "status"],
+        "rows": [
+          ["chat-server", "10.0.1.12:8080", "healthy"],
+          ["chat-server", "10.0.1.13:8080", "healthy"],
+          ["chat-server", "10.0.1.14:8080", "missed 3 check-ins"]
+        ]
+      },
+      {
+        "type": "code",
+        "caption": "Finding a chat server to connect to",
+        "language": "javascript",
+        "code": "const servers = await registry\n  .healthy(\"chat-server\");\nconnect(nearest(servers));"
+      }
+    ]
+  }
+}

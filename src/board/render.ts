@@ -32,6 +32,7 @@ import {
 import type { Point } from '../model/geometry.ts';
 import type { Rope } from '../model/rope.ts';
 import { PORT_RADIUS } from './snap.ts';
+import type { Dot, Tone } from './traffic.ts';
 
 const GRID_DOT = '#2a2a2a';
 const GRID_SPACING = 24;
@@ -101,8 +102,16 @@ export interface Scene {
   /** The group showing corner handles for resizing, as an index. */
   resizingGroup: number | null;
   flow: FlowSettings;
-  /** Seconds since the page loaded; drives the flow animation. */
+  /** Seconds since the page loaded; drives marching dashes. */
   time: number;
+  /** Seconds of traffic played: waves and dots stop when it's paused. */
+  trafficTime: number;
+  /** Requests on their way, while traffic is shown. */
+  traffic: Dot[] | null;
+  /** Components picked together, to delete or move as one. */
+  picked: ReadonlySet<string>;
+  /** The box being dragged out to pick components. */
+  marquee: { x: number; y: number; width: number; height: number } | null;
 }
 
 export function render(
@@ -139,29 +148,164 @@ export function render(
     }
   });
   if (scene.groupDraft) drawGroup(ctx, scene.groupDraft, true);
+  const curves = new Map<string, Point[]>();
   for (const cable of scene.design.cables) {
     const selected = isSelected(scene, 'cable', cable.id);
-    const curve = cableCurve(cable, scene.flow, scene.time);
+    const curve = cableCurve(cable, scene.flow, scene.trafficTime);
+    curves.set(cable.id, curve);
     drawCable(ctx, scene.design, cable, curve, selected);
     drawDirectionArrows(ctx, curve, cable.label, !cable.oneWay);
   }
   for (const cable of scene.design.cables) drawCableLabel(ctx, cable);
+  const traffic = scene.traffic ?? [];
+  const following = traffic.some((dot) => dot.followed);
+  const dotRadius = Math.max(5.5, 3.5 / camera.scale);
+  for (const dot of traffic) {
+    if (dot.type === 'moving') {
+      drawMovingDot(ctx, scene.design, curves, dot, dotRadius, following);
+    }
+  }
   for (const node of scene.design.nodes) {
     drawNode(ctx, node, {
-      selected: isSelected(scene, 'node', node.id),
+      selected: isSelected(scene, 'node', node.id) || scene.picked.has(node.id),
       hovered: scene.hoveredNodeId === node.id,
       load: scene.load?.nodes.get(node.id),
       health: scene.load?.health.get(node.id),
       down: scene.down.has(node.id),
     });
   }
+  drawWaitingAndDropped(ctx, scene.design, traffic, dotRadius, following);
   drawPorts(ctx, scene);
   if (scene.draft) drawDraft(ctx, scene.design, scene.draft);
+  if (scene.marquee) drawMarquee(ctx, scene.marquee, camera.scale);
 
   if (scene.design.nodes.length === 0) {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     drawEmptyState(ctx, size);
   }
+}
+
+// A request on its way out, an answer coming back, and handed-off work.
+const TONE_COLOR: Record<Tone, string> = {
+  request: '#8fd0ff',
+  answer: LOAD_FINE,
+  background: categoryColor('async'),
+};
+
+function drawDot(
+  ctx: CanvasRenderingContext2D,
+  point: Point,
+  color: string,
+  radius: number,
+  followed: boolean,
+  dimmed: boolean,
+): void {
+  ctx.globalAlpha = dimmed ? 0.3 : 1;
+  ctx.beginPath();
+  ctx.arc(point.x, point.y, followed ? radius * 1.6 : radius, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  if (followed) {
+    ctx.lineWidth = radius * 0.6;
+    ctx.strokeStyle = TEXT;
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** A dot along the cable between two parts, riding its current wave. */
+function drawMovingDot(
+  ctx: CanvasRenderingContext2D,
+  design: Design,
+  curves: Map<string, Point[]>,
+  dot: Extract<Dot, { type: 'moving' }>,
+  radius: number,
+  following: boolean,
+): void {
+  const cable = design.cables.find(
+    ({ from, to }) =>
+      (from.nodeId === dot.from && to.nodeId === dot.to) ||
+      (from.nodeId === dot.to && to.nodeId === dot.from),
+  );
+  const curve = cable && curves.get(cable.id);
+  if (!cable || !curve) return;
+  const t = cable.from.nodeId === dot.from ? dot.t : 1 - dot.t;
+  const { point } = pointAlong(curve, t);
+  drawDot(
+    ctx,
+    point,
+    TONE_COLOR[dot.tone],
+    radius,
+    dot.followed,
+    following && !dot.followed,
+  );
+}
+
+// Dots waiting at one part form a line out of its left side, four high.
+const LINE_ROWS = 4;
+const MOST_IN_LINE = 40;
+
+/** Requests waiting in line at busy parts, and the ones just dropped. */
+function drawWaitingAndDropped(
+  ctx: CanvasRenderingContext2D,
+  design: Design,
+  traffic: Dot[],
+  radius: number,
+  following: boolean,
+): void {
+  const inLine = new Map<string, number>();
+  for (const dot of traffic) {
+    if (dot.type === 'moving') continue;
+    const node = design.nodes.find((candidate) => candidate.id === dot.at);
+    if (!node) continue;
+    if (dot.type === 'dropped') {
+      ctx.globalAlpha = 1 - dot.fade;
+      ctx.fillStyle = LOAD_OVER;
+      ctx.font = `700 ${Math.round(radius * 3.4)}px ${FONT_UI}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const rise = dot.fade * 14;
+      ctx.fillText(
+        '✕',
+        node.x + NODE_WIDTH / 2 - 6,
+        node.y - NODE_HEIGHT / 2 - 6 - rise,
+      );
+      ctx.globalAlpha = 1;
+      continue;
+    }
+    const place = inLine.get(dot.at) ?? 0;
+    inLine.set(dot.at, place + 1);
+    if (place >= MOST_IN_LINE && !dot.followed) continue;
+    const spacing = radius * 2.2;
+    const column = Math.floor(Math.min(place, MOST_IN_LINE) / LINE_ROWS);
+    const row = Math.min(place, MOST_IN_LINE) % LINE_ROWS;
+    const point = {
+      x: node.x - NODE_WIDTH / 2 - spacing * (column + 1),
+      y: node.y - ((LINE_ROWS - 1) / 2) * spacing + row * spacing,
+    };
+    drawDot(
+      ctx,
+      point,
+      TONE_COLOR[dot.tone],
+      radius,
+      dot.followed,
+      following && !dot.followed,
+    );
+  }
+}
+
+function drawMarquee(
+  ctx: CanvasRenderingContext2D,
+  area: { x: number; y: number; width: number; height: number },
+  scale: number,
+): void {
+  ctx.fillStyle = 'rgba(120, 200, 255, 0.08)';
+  ctx.fillRect(area.x, area.y, area.width, area.height);
+  ctx.setLineDash([6 / scale, 4 / scale]);
+  ctx.lineWidth = 1.5 / scale;
+  ctx.strokeStyle = ACCENT;
+  ctx.strokeRect(area.x, area.y, area.width, area.height);
+  ctx.setLineDash([]);
 }
 
 function isSelected(scene: Scene, type: Selection['type'], id: string) {

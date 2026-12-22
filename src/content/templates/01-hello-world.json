@@ -1,7 +1,7 @@
 {
   "id": "hello-world",
   "title": "Hello World",
-  "summary": "A client talks to a single server.",
+  "summary": "A client talks to a single server",
   "lesson": {
     "problem": "A user wants to reach your application. Where does the request go?",
     "why": [

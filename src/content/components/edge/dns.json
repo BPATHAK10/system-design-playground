@@ -5,6 +5,7 @@
   "category": "edge",
   "capacity": 1000000,
   "redundant": true,
+  "aliases": ["domain name", "name resolution"],
   "info": {
     "what": "Turns a name like example.com into the numeric address of a server.",
     "why": "People remember names; computers connect to IP addresses. DNS can also send each user to the nearest or healthiest server.",

@@ -4,6 +4,7 @@
   "badge": "IDX",
   "category": "data",
   "capacity": 2000,
+  "aliases": ["full text", "search", "lucene"],
   "info": {
     "what": "Organises text so it can be searched quickly, like a search engine for your own data.",
     "why": "Databases are slow at \"find everything mentioning these words\". A search index does it fast and handles typos, ranking and filters.",

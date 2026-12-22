@@ -1,0 +1,32 @@
+{
+  "id": "data-warehouse",
+  "label": "Data Warehouse",
+  "badge": "DW",
+  "category": "data",
+  "capacity": 500,
+  "aliases": ["analytics", "olap", "reports", "hadoop", "hdfs", "data lake"],
+  "info": {
+    "what": "Keeps years of history, stored by column, for big questions across all of it.",
+    "why": "Reports such as revenue by month scan millions of rows. Running them here keeps them off the database your users are waiting on. Data arrives in batches, so it's minutes or hours behind.",
+    "analogy": "The archive where analysts dig through every past order, away from the shop floor.",
+    "examples": ["Amazon Redshift", "Google BigQuery", "Snowflake"],
+    "samples": [
+      {
+        "type": "code",
+        "caption": "A report over every order ever placed",
+        "language": "sql",
+        "code": "SELECT month, SUM(total)\nFROM orders\nGROUP BY month\nORDER BY month;"
+      },
+      {
+        "type": "table",
+        "caption": "Its answer",
+        "columns": ["month", "orders", "revenue"],
+        "rows": [
+          ["2026-10", "48,210", "€1.21M"],
+          ["2026-11", "51,904", "€1.30M"],
+          ["2026-12", "63,377", "€1.62M"]
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "id": "batch-processing",
+  "label": "Batch Processing",
+  "badge": "BAT",
+  "category": "compute",
+  "capacity": 5000,
+  "aliases": ["mapreduce", "etl", "offline", "cron", "analytics job"],
+  "info": {
+    "what": "Runs big jobs over lots of data at once, split across many machines: counting, ranking, cleaning.",
+    "why": "Some answers don't need to be live: daily rankings, monthly totals, finding duplicates in a billion links. A batch job reads everything in one pass, on a schedule, without slowing the live system.",
+    "analogy": "Washing the week's laundry in one big load instead of one shirt at a time.",
+    "examples": ["Apache Spark", "Hadoop MapReduce", "Amazon EMR"],
+    "samples": [
+      {
+        "type": "code",
+        "caption": "A nightly job that ranks products by sales",
+        "language": "python",
+        "code": "(logs.groupBy(\"product\")\n  .count()\n  .orderBy(desc(\"count\"))\n  .write.save(\"sales_rank\"))"
+      },
+      {
+        "type": "table",
+        "caption": "Jobs and when they run",
+        "columns": ["job", "runs", "reads"],
+        "rows": [
+          ["sales-rank", "every night", "2 TB of logs"],
+          ["monthly-totals", "1st of month", "all orders"],
+          ["dedupe-links", "weekly", "1B links"]
+        ]
+      }
+    ]
+  }
+}

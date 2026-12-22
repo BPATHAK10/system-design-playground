@@ -5,6 +5,7 @@ import {
   DATABASES,
   DATA_PATH,
   MESSAGING,
+  offTheRequestPath,
   SPLITTERS,
   requestRoutes,
   type LoadReport,
@@ -48,14 +49,6 @@ export interface PathLatency {
   /** Null when part of the way is too busy to give an answer in time. */
   p50Ms: number | null;
   p99Ms: number | null;
-}
-
-/**
- * Monitoring (metrics, logs, tracing, alerting) collects on the side: agents
- * send it in the background, so requests never wait for it.
- */
-export function watchesOnly(kind: string): boolean {
-  return findKind(kind).category === 'observability';
 }
 
 /** A busy component's average time per request (M/M/1): S ÷ (1 − load). */
@@ -118,7 +111,9 @@ export function computeLatency(
     const targets =
       DATABASES.has(node.kind) || MESSAGING.has(node.kind)
         ? []
-        : forward(id).filter((to) => !watchesOnly(design.getNode(to).kind));
+        : forward(id).filter(
+            (to) => !offTheRequestPath(design.getNode(to).kind),
+          );
     if (SPLITTERS.has(node.kind) && targets.length > 0) {
       route.push(...slowest(targets.map(routeFrom)));
     } else {

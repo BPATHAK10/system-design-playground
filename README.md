@@ -33,9 +33,24 @@ It is also reachable from a phone on the same Wi-Fi at
 ### The Library: questions and readings
 
 **Library** (under _In a nutshell_) lists interview questions and readings by
-source. A reading opens in the drawer beside the board (full screen on a
-phone, with **Board** to switch back); a question reveals its answer one step
-at a time, only when asked. Each has **My notes**, kept in the browser.
+source. A reading opens full page, with **← Library** to go back. A question
+opens beside an empty board (the board you had is one Undo away), and reveals
+its answer one step at a time, only when asked. **Full screen** and **Side by
+side** switch how a question sits beside the board, and the choice is kept.
+Each has **My notes**, kept with your data.
+
+Once a question's last step is revealed, **Put the answer on the board** builds
+the design its answer key describes (`src/simulation/answerBoard.ts`): the
+parts and paths it quotes, a copy where it asks for redundancy, and the
+traffic it states, with copies added until that traffic holds on the worst
+day. A part the key doesn't connect is wired the way the lesson boards wire
+its kind, and the drawer names those parts. An empty board fills by itself;
+otherwise your board is one Undo away and kept as A in Score → Compare.
+
+Filters narrow the list by kind, status, source, topic (the source's own
+groups) and level (the world of the Map it belongs to). Each row can be
+marked done (the same mark the Map uses) or hidden, and **Look-alike titles**
+lists titles that say the same thing in other words, to tidy up duplicates.
 
 `npm run fetch-sources [primer bytebytego karan sd101]` saves them:
 
@@ -95,6 +110,20 @@ them. Linked questions use the keys of readings that answer the same question
 Imports run one way: content and model ← simulation ← board and UI. Board
 and UI never import each other.
 
+## On the board
+
+Search the palette by name, example or another word for a part (_redis_
+finds Cache, _kafka_ Stream, _push_ the Notification Service); Enter adds
+the first match. **Select** (or Shift-drag on empty board) draws a box around
+several components, and Shift- or Cmd-click adds or removes one: Delete
+removes them all and dragging one moves them all, each as one Undo. A
+component's drawer lists the Library readings that name it or its examples.
+
+Six parts came from what the sources name most: Notification Service,
+Service Discovery, Graph Database, Geospatial Index, Data Warehouse and
+Batch Processing. Batch jobs run on a schedule over stored data, so the
+simulation sends them no live traffic and nobody waits for them.
+
 ## Export, import and the command line
 
 The sidebar exports the board as **JSON**, a **PNG** image or **Terraform**
@@ -121,8 +150,9 @@ serves the app; `docker build --target cli -t sdp .` makes the command-line tool
 (`src/content/worlds.json`). Each has levels (lesson boards and Library
 readings) and bosses: questions with answer keys. **Mark as done** at the end
 of a lesson or reading ticks its level, synced with the rest of your data.
-The first world is open; clearing a boss opens the next. Levels and bosses
-from personal copies only count where those copies exist.
+The first world is open; clearing a boss opens the next. A locked world's
+levels and bosses can still be opened and practised; only its boss exams wait.
+Levels and bosses from personal copies only count where those copies exist.
 
 ### Practice and exams
 
@@ -169,13 +199,27 @@ Deliberately simple, so every number can be explained:
 - 80% of traffic is reads. A cache answers 90% of them, a CDN 95% of requests.
 - A cable between two databases makes the second a replica: writes go to the
   primary, reads to its replicas.
-- Only actions (20% of requests) go into a queue, stream or pub/sub. Work
-  behind them can make users wait (_Delayed_) but never gives them errors.
+- Only actions (20% of requests) go into a queue, stream, pub/sub or
+  notification service. Work behind them can make users wait (_Delayed_) but
+  never gives them errors. Batch jobs take no live traffic at all.
 - _Worst day_ means 3× the traffic and 4 database queries per request.
 - A component can stand for several identical **copies** (its wheel's
   **Copies**, shown as "×3"): capacity and hourly cost multiply, each copy
   answers its share of the requests, and two or more mean it isn't a single
   point of failure. Terraform still exports one resource per component.
+
+### Traffic mode: requests as dots
+
+With **Show traffic** on, each client sends dots along the cables, more for
+more users (each dot then stands for many requests), and the panel in the
+corner plays, pauses, steps and changes speed. Each dot's trip is planned
+by the same rules as the load model (`src/simulation/requests.ts`): a load
+balancer picks one server, a cache answers 90% of reads (so they never
+reach the database), only writes hand work to a queue (pink dots nobody
+waits for), dots wait in line at busy parts (longer as they fill, like a
+single queue), and a part that's too busy or down drops them (a red ✕).
+**Follow one** follows a single request and lists each hop's time from the
+latency model, next to the score's p50 and p99. It's hidden in exams.
 
 ### Latency, cost and the score
 

@@ -5,6 +5,7 @@
   "category": "async",
   "capacity": 50000,
   "redundant": true,
+  "aliases": ["publish", "subscribe", "fan out", "events"],
   "info": {
     "what": "Delivers each message to everyone who subscribed to a topic.",
     "why": "Senders don't need to know who is listening, and new listeners can join without changing the sender.",

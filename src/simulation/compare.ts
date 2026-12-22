@@ -17,6 +17,8 @@ export interface Snapshot {
   /** Dollars a month. */
   cost: number;
   components: number;
+  /** Daily users of all its clients: two designs may be tried at different traffic. */
+  users: number;
 }
 
 export function takeSnapshot(
@@ -43,6 +45,9 @@ export function takeSnapshot(
     worstP99Ms: worst?.p99Ms ?? null,
     cost: report.cost.total,
     components: design.nodes.filter((node) => node.kind !== 'client').length,
+    users: design.nodes
+      .filter((node) => node.kind === 'client')
+      .reduce((sum, node) => sum + usersOf(node), 0),
   };
 }
 
@@ -72,6 +77,12 @@ const time = (ms: number | null) => (ms === null ? TOO_BUSY : formatMs(ms));
 /** Side by side, row by row, with the better of the two marked. */
 export function compareSnapshots(a: Snapshot, b: Snapshot): CompareRow[] {
   const rows: CompareRow[] = [
+    {
+      label: 'Daily users',
+      a: formatNumber(a.users),
+      b: formatNumber(b.users),
+      better: null,
+    },
     {
       label: 'Score',
       a: `${a.grade} (${a.overall})`,

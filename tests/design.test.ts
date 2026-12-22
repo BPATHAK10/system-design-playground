@@ -351,3 +351,26 @@ test('one copy means just itself, and a duplicate keeps the copies', () => {
   design.setCopies(server.id, 1);
   assert.equal('copies' in server, false);
 });
+
+test('a box picks every component it overlaps, even by a corner', () => {
+  const design = new Design();
+  const inside = design.addNode('app-server', { x: 0, y: 0 });
+  const corner = design.addNode('cache', { x: 300, y: 0 });
+  design.addNode('queue', { x: 900, y: 0 });
+  const picked = design.nodesIn(
+    rectBetween({ x: -10, y: -10 }, { x: 250, y: 10 }),
+  );
+  assert.deepEqual(
+    picked.map((node) => node.id),
+    [inside.id, corner.id],
+  );
+});
+
+test('several components move together by the same amount', () => {
+  const design = new Design();
+  const a = design.addNode('app-server', { x: 0, y: 0 });
+  const b = design.addNode('cache', { x: 100, y: 50 });
+  const c = design.addNode('queue', { x: 500, y: 0 });
+  design.moveNodes([a.id, b.id], { x: 10, y: -20 });
+  assert.deepEqual([a.x, a.y, b.x, b.y, c.x, c.y], [10, -20, 110, 30, 500, 0]);
+});

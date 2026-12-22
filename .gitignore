@@ -2,5 +2,6 @@ node_modules
 dist
 # Copies of copyrighted pages for personal study (npm run fetch-sources).
 public/private-content
-# The API's SQLite file when run outside Docker (npm run api).
-data
+# The API's SQLite file when run outside Docker (npm run api). Only the
+# top-level folder: src/content/components/data holds components.
+/data

@@ -26,7 +26,18 @@ export interface ExamState {
 export function startExamControl(
   isBoss: boolean,
   start: (minutes: number) => void,
+  /** The world to clear first, for a boss whose world is still locked. */
+  lockedUntil = 0,
 ): HTMLElement {
+  if (lockedUntil) {
+    return section('Exam', [
+      element(
+        'p',
+        'score-note',
+        `🔒 This boss's world is still locked. Clear a boss of World ${lockedUntil} to take its exam; practise it here any time.`,
+      ),
+    ]);
+  }
   const length = document.createElement('select');
   length.setAttribute('aria-label', 'Exam length');
   for (const minutes of EXAM_LENGTHS) {

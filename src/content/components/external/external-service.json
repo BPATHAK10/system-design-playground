@@ -4,6 +4,7 @@
   "badge": "EXT",
   "category": "external",
   "capacity": 1000,
+  "aliases": ["third party", "payment", "email", "sms"],
   "info": {
     "what": "A service run by another company that your system calls over the internet.",
     "why": "Some jobs, like taking payments or sending email, are hard to build and run well. Renting them is faster and often safer.",

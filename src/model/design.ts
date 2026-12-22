@@ -381,14 +381,26 @@ export class Design {
 
   /** Components that overlap a group, even partly: they travel with it. */
   nodesTouching(groupIndex: number): DesignNode[] {
-    const group = this.groups[groupIndex];
+    return this.nodesIn(this.groups[groupIndex]);
+  }
+
+  /** Every component that overlaps an area, even by a corner. */
+  nodesIn(area: { x: number; y: number; width: number; height: number }) {
     return this.nodes.filter(
       (node) =>
-        node.x + NODE_WIDTH / 2 >= group.x &&
-        node.x - NODE_WIDTH / 2 <= group.x + group.width &&
-        node.y + NODE_HEIGHT / 2 >= group.y &&
-        node.y - NODE_HEIGHT / 2 <= group.y + group.height,
+        node.x + NODE_WIDTH / 2 >= area.x &&
+        node.x - NODE_WIDTH / 2 <= area.x + area.width &&
+        node.y + NODE_HEIGHT / 2 >= area.y &&
+        node.y - NODE_HEIGHT / 2 <= area.y + area.height,
     );
+  }
+
+  /** Moves several components together, by the same amount. */
+  moveNodes(ids: Iterable<string>, delta: Point): void {
+    for (const id of ids) {
+      const node = this.getNode(id);
+      this.moveNode(id, { x: node.x + delta.x, y: node.y + delta.y });
+    }
   }
 
   /** Moves a group by `delta`, carrying the given components along. */

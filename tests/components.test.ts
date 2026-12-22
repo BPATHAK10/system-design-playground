@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import {
   CATEGORIES,
   COMPONENT_KINDS,
+  componentMatches,
   findKind,
 } from '../src/content/components.ts';
 
@@ -104,4 +105,20 @@ test('each component file is named after its id, in its category folder', () => 
     const kind = findKind(id);
     assert.equal(kind.category, category, `${id}.json is in ${category}/`);
   }
+});
+
+test('searching the palette finds a component by name, example or another word for it', () => {
+  const found = (query: string) =>
+    COMPONENT_KINDS.filter((kind) => componentMatches(kind, query)).map(
+      (kind) => kind.id,
+    );
+  assert.ok(found('redis').includes('cache'));
+  assert.deepEqual(found('kafka'), ['stream']);
+  assert.deepEqual(found('zookeeper'), ['service-discovery']);
+  assert.deepEqual(found('mapreduce'), ['batch-processing']);
+  assert.ok(found('push').includes('notification-service'));
+  assert.ok(found('nearby').includes('geospatial-index'));
+  assert.ok(found('Load Balancer').includes('load-balancer'));
+  assert.equal(found('').length, COMPONENT_KINDS.length);
+  assert.deepEqual(found('nothing like this'), []);
 });

@@ -37,7 +37,8 @@ export interface WorldState {
 
 /**
  * How far along each world is. The first is always open; each next one
- * opens when a boss of the one before is cleared. Levels from personal
+ * opens when a boss of the one before is cleared. A boss only counts once
+ * its own world is open, so worlds open in order. Levels from personal
  * copies only count where those copies exist.
  */
 export function worldStates(
@@ -55,11 +56,12 @@ export function worldStates(
   const states: WorldState[] = [];
   worlds.forEach((world, i) => {
     const here = world.levels.filter(isHere);
+    const unlocked = i === 0 || states[i - 1].cleared;
     states.push({
-      unlocked: i === 0 || states[i - 1].cleared,
+      unlocked,
       done: here.filter(isDone).length,
       total: here.length,
-      cleared: world.bosses.some(isCleared),
+      cleared: unlocked && world.bosses.some(isCleared),
     });
   });
   return states;

@@ -100,4 +100,205 @@ export function matchesFilter(title: string, filter: string): boolean {
   return words.every((word) => lower.includes(word));
 }
 
+export type EntryKind = 'question' | 'reading' | 'link';
+
+/** One row of the Library, whatever its source. */
+export interface LibraryEntry {
+  id: string;
+  title: string;
+  kind: EntryKind;
+  source: string;
+  /** The source's own group ("Caching performance"), or '' for none. */
+  topic: string;
+  /** The world it's a level or boss of, counted from 1; 0 for none. */
+  world: number;
+}
+
+/** The worlds of the Map, as far as the Library needs them. */
+interface WorldReadings {
+  levels: ({ reading: string } | { board: string })[];
+  bosses: string[];
+}
+
+/** Every reading and link card as a Library row, in shelf order. */
+export function libraryEntries(
+  shelves: Shelf[],
+  linkSources: LinkSource[],
+  worlds: WorldReadings[],
+): LibraryEntry[] {
+  const worldOf = new Map<string, number>();
+  worlds.forEach((world, i) => {
+    for (const level of world.levels) {
+      if ('reading' in level) worldOf.set(level.reading, i + 1);
+    }
+    for (const boss of world.bosses) worldOf.set(boss, i + 1);
+  });
+  return [
+    ...shelves.flatMap((shelf) =>
+      shelf.items.map((item) => ({
+        id: item.id,
+        title: item.title,
+        kind: item.kind,
+        source: shelf.name,
+        topic: item.group ?? '',
+        world: worldOf.get(item.id) ?? 0,
+      })),
+    ),
+    ...linkSources.flatMap((source) =>
+      source.cards.map((card) => ({
+        id: card.id,
+        title: card.title,
+        kind: 'link' as const,
+        source: source.name,
+        topic: '',
+        // A card is in a world through the readings that answer it.
+        world: Math.min(
+          ...(card.keys ?? []).map((id) => worldOf.get(id) ?? Infinity),
+          Infinity,
+        ),
+      })),
+    ),
+  ].map((entry) => (entry.world === Infinity ? { ...entry, world: 0 } : entry));
+}
+
+export interface LibraryFilters {
+  text: string;
+  kind: EntryKind | '';
+  status: '' | 'todo' | 'done' | 'hidden' | 'look-alikes';
+  source: string;
+  topic: string;
+  /** 0 for any world. */
+  world: number;
+}
+
+export const NO_FILTERS: LibraryFilters = {
+  text: '',
+  kind: '',
+  status: '',
+  source: '',
+  topic: '',
+  world: 0,
+};
+
+export interface EntryMarks {
+  isDone: (id: string) => boolean;
+  isHidden: (id: string) => boolean;
+  /** Entries whose titles look like another's, from lookAlikes. */
+  lookAlikes: ReadonlyMap<string, string[]>;
+}
+
+/**
+ * Whether a row shows under the filters. Hidden rows only show when hidden
+ * ones are asked for, so hiding one clears it out of the way.
+ */
+export function entryShown(
+  entry: LibraryEntry,
+  filters: LibraryFilters,
+  marks: EntryMarks,
+): boolean {
+  if (!matchesFilter(entry.title, filters.text)) return false;
+  if (filters.kind && entry.kind !== filters.kind) return false;
+  if (filters.source && entry.source !== filters.source) return false;
+  if (filters.topic && entry.topic !== filters.topic) return false;
+  if (filters.world && entry.world !== filters.world) return false;
+  const hidden = marks.isHidden(entry.id);
+  if (filters.status === 'hidden') return hidden;
+  if (hidden) return false;
+  if (filters.status === 'done') return marks.isDone(entry.id);
+  if (filters.status === 'todo') return !marks.isDone(entry.id);
+  if (filters.status === 'look-alikes') return marks.lookAlikes.has(entry.id);
+  return true;
+}
+
+// Words that say nothing about what a title is about.
+const FILLER = new Set(
+  (
+    'a an the of to in on for with and or vs is are do does did how what why ' +
+    'when you your it its explained work works working top best practice ' +
+    'practices type types use uses case cases cheat sheet cheatsheet guide ' +
+    'overview must know should every design system systems'
+  ).split(' '),
+);
+
+function topicWords(title: string): Set<string> {
+  return new Set(
+    title
+      .toLowerCase()
+      .replace(/[^a-z0-9 ]+/g, ' ')
+      .split(/\s+/)
+      .filter((word) => word && !FILLER.has(word) && !/^\d+$/.test(word))
+      // Plurals match singulars; short words (https, apis) stay as they are.
+      .map((word) => (word.length > 5 ? word.replace(/s$/, '') : word)),
+  );
+}
+
+/**
+ * Titles that say the same thing in other words ("How Git Works", "How does
+ * Git work?"), each with the titles it looks like. A guide to tidying up:
+ * nothing is hidden without you.
+ */
+export function lookAlikes(
+  entries: { id: string; title: string }[],
+): Map<string, string[]> {
+  const words = entries.map((entry) => topicWords(entry.title));
+  const alike = new Map<string, string[]>();
+  const add = (id: string, title: string) =>
+    alike.set(id, [...(alike.get(id) ?? []), title]);
+  for (let i = 0; i < entries.length; i++) {
+    for (let j = i + 1; j < entries.length; j++) {
+      const [a, b] = [words[i], words[j]];
+      if (a.size === 0 || b.size === 0) continue;
+      const shared = [...a].filter((word) => b.has(word)).length;
+      // Two thirds of the words in common, counted over both titles.
+      if (shared / (a.size + b.size - shared) < 2 / 3) continue;
+      add(entries[i].id, entries[j].title);
+      add(entries[j].id, entries[i].title);
+    }
+  }
+  return alike;
+}
+
 export type { Reading };
+
+// Vendors' names, dropped so "Apache Kafka" also finds a title about Kafka.
+const VENDOR = /^(apache|amazon|aws|google|azure|microsoft|hashicorp)\s+/;
+
+const mentions = (title: string, phrase: string) =>
+  new RegExp(`\\b${phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'i').test(
+    title,
+  );
+
+/**
+ * Library titles about a component: ones that name it ("What is a Load
+ * Balancer?"), one of its examples ("Redis") or what else it's called.
+ */
+export function readingsAbout<T extends { title: string }>(
+  kind: { label: string; aliases?: string[]; info: { examples: string[] } },
+  items: T[],
+  limit = 6,
+): T[] {
+  // "Load Balancer" also finds "Load Balancers" and "load balancing",
+  // and "Cache" finds "Caching"; "Worker" stays "worker", not "work".
+  const stems = kind.label
+    .toLowerCase()
+    .split(/\s+/)
+    .map((word) => word.replace(/s$/, ''))
+    .map((word) => (word.length > 4 ? word.replace(/e$/, '') : word))
+    .map((word) => (word.length > 6 ? word.replace(/er$/, '') : word));
+  const phrases = [
+    ...kind.info.examples.map((example) =>
+      example
+        .toLowerCase()
+        .replace(/\s*\(.*\)$/, '')
+        .replace(VENDOR, ''),
+    ),
+    ...(kind.aliases ?? []).filter((alias) => alias.length >= 5),
+  ];
+  return items
+    .filter(
+      ({ title }) =>
+        stems.every((stem) => mentions(title, stem)) ||
+        phrases.some((phrase) => mentions(title, phrase)),
+    )
+    .slice(0, limit);
+}

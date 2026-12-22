@@ -1,6 +1,6 @@
 {
   "source": "AWS public price list (pricing.us-east-1.amazonaws.com), US East (N. Virginia), on-demand",
-  "read": "2026-12-21",
+  "read": "2026-12-21 (the six newest parts on 2026-12-22)",
   "note": "Prices for what the Terraform export creates. Data transfer, free tiers and discounts are left out.",
   "kinds": {
     "dns": {
@@ -98,6 +98,36 @@
       "resource": "SNS topic for alerts",
       "monthly": 0,
       "monthlyNote": "alerts are rare, so their messages cost next to nothing"
+    },
+    "service-discovery": {
+      "resource": "Cloud Map HTTP namespace",
+      "monthly": 1,
+      "monthlyNote": "$0.10 per registered server a month, for an assumed 10; servers remember answers, so lookups ($1 per million) are left out"
+    },
+    "batch-processing": {
+      "resource": "EMR on one EC2 m5.xlarge, Linux",
+      "hourly": 0.24,
+      "hourlyNote": "$0.192 an hour for the instance, plus $0.048 for EMR"
+    },
+    "graph-database": {
+      "resource": "Neptune db.t3.medium",
+      "hourly": 0.098,
+      "hourlyNote": "$0.098 an hour; I/O ($0.20 per million requests) and storage are left out"
+    },
+    "geospatial-index": {
+      "resource": "ElastiCache cache.t3.micro, Redis (geo commands)",
+      "hourly": 0.017,
+      "hourlyNote": "$0.017 an hour"
+    },
+    "data-warehouse": {
+      "resource": "Redshift dc2.large, one node",
+      "hourly": 0.25,
+      "hourlyNote": "$0.25 an hour"
+    },
+    "notification-service": {
+      "resource": "SNS mobile push",
+      "perMillionRequests": 0.5,
+      "perMillionNote": "$0.50 per million push notifications; the first million each month are free"
     }
   }
 }

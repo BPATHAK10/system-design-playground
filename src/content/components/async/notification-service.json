@@ -1,0 +1,37 @@
+{
+  "id": "notification-service",
+  "label": "Notification Service",
+  "badge": "NTF",
+  "category": "async",
+  "capacity": 50000,
+  "redundant": true,
+  "aliases": ["push", "mobile", "fcm", "apns", "alert users"],
+  "info": {
+    "what": "Sends push notifications to phones and browsers, through Apple's and Google's push services.",
+    "why": "People hear about a new message or a finished order even when the app is closed. Sending happens in the background, so the request that caused it doesn't wait.",
+    "analogy": "A courier who slips a note under someone's door, even while they're out.",
+    "examples": [
+      "Firebase Cloud Messaging",
+      "Apple Push Notification service",
+      "Amazon SNS mobile push"
+    ],
+    "samples": [
+      {
+        "type": "code",
+        "caption": "Telling one phone about a new message",
+        "language": "javascript",
+        "code": "await push.send({\n  token: device.token,\n  title: \"New message from Ana\",\n  body: \"Lunch at 1?\",\n});"
+      },
+      {
+        "type": "table",
+        "caption": "Each person's devices, and their push tokens",
+        "columns": ["user", "device", "token"],
+        "rows": [
+          ["ana", "iPhone", "f3a9…"],
+          ["ana", "laptop", "c71e…"],
+          ["bruno", "Android", "9b02…"]
+        ]
+      }
+    ]
+  }
+}

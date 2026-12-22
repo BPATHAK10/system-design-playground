@@ -4,6 +4,7 @@
   "badge": "CA",
   "category": "data",
   "capacity": 100000,
+  "aliases": ["in-memory", "memory cache"],
   "info": {
     "what": "Keeps frequently used data in fast memory.",
     "why": "Answers repeated questions in a fraction of a millisecond and takes load off the database. The trade-off: cached data can be slightly out of date.",

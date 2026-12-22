@@ -5,6 +5,7 @@
   "category": "routing",
   "capacity": 20000,
   "redundant": true,
+  "aliases": ["realtime", "real-time", "socket", "persistent connection"],
   "info": {
     "what": "Keeps a live, two-way connection open with each user.",
     "why": "The server can push new messages or updates the moment they happen, instead of waiting for the user to ask.",

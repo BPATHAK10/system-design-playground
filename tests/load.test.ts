@@ -401,3 +401,20 @@ test('copies multiply what a component can take', () => {
   assert.ok(Math.abs(report.nodes.get(id('app'))!.ratio - 1500 / 2100) < 1e-9);
   assert.equal(report.health.get(id('users')), 'fast');
 });
+
+test('a batch job takes no live traffic, and users never wait for it', () => {
+  const { design, id } = board(
+    {
+      users: 'client',
+      app: 'app-server',
+      batch: 'batch-processing',
+      db: 'sql-database',
+    },
+    ['users>app', 'app>batch', 'batch>db'],
+  );
+  const report = computeLoad(design, { peak: 1, queriesPerRequest: 1 });
+  assert.equal(report.nodes.get(id('batch'))?.requests, 0);
+  assert.equal(report.nodes.get(id('db'))?.requests, 0);
+  const batchDown = computeLoad(design, down(id('batch')));
+  assert.equal(batchDown.health.get(id('users')), 'fast');
+});

@@ -191,5 +191,47 @@
       "why": "A second one appears, wired up like the first, and takes half the work.",
       "action": "add-copy"
     }
+  ],
+  "service-discovery": [
+    {
+      "title": "Add a copy",
+      "why": "Run three or five: they agree on the list between them, and keep answering if one fails.",
+      "action": "add-copy"
+    }
+  ],
+  "batch-processing": [
+    {
+      "title": "Add a copy",
+      "why": "Another machine joins the cluster and takes its share of the job.",
+      "action": "add-copy"
+    }
+  ],
+  "graph-database": [
+    {
+      "title": "Add a copy",
+      "why": "A second copy answers half the lookups. In a real system writes still go to one, which copies them to the rest.",
+      "action": "add-copy"
+    }
+  ],
+  "geospatial-index": [
+    {
+      "title": "Add a copy",
+      "why": "A second one appears, holding the same map, and answers half the searches.",
+      "action": "add-copy"
+    }
+  ],
+  "data-warehouse": [
+    {
+      "title": "Add a copy",
+      "why": "Another node joins the warehouse and scans its share of the data.",
+      "action": "add-copy"
+    }
+  ],
+  "notification-service": [
+    {
+      "title": "Add a copy",
+      "why": "A second one appears, wired up like the first, and sends half the notifications.",
+      "action": "add-copy"
+    }
   ]
 }

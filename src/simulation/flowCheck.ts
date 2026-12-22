@@ -39,6 +39,8 @@ const DATA_KINDS = new Set([
   'sql-database',
   'nosql-database',
   'object-storage',
+  'graph-database',
+  'data-warehouse',
 ]);
 
 /** Checks whether a design works for the day being simulated, and why not. */

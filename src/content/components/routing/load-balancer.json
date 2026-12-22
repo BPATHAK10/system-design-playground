@@ -5,6 +5,7 @@
   "category": "routing",
   "capacity": 100000,
   "redundant": true,
+  "aliases": ["reverse proxy", "traffic split"],
   "info": {
     "what": "Spreads incoming requests across several identical servers.",
     "why": "No single server gets overwhelmed, and if one breaks, traffic simply goes to the others.",

@@ -3,6 +3,7 @@
   "label": "Client",
   "badge": "CL",
   "category": "external",
+  "aliases": ["browser", "mobile app"],
   "info": {
     "what": "The app or browser a person uses to talk to your system.",
     "why": "Every interaction starts here: opening a page, tapping a button or sending a message becomes a request to your servers.",

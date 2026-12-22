@@ -65,7 +65,7 @@ export const WORST_DAY: Scenario = { peak: 3, queriesPerRequest: 4 };
 export const READ_SHARE = 0.8;
 // Share of reads a cache, or requests a CDN, answers by itself.
 export const CACHE_HIT_RATE = 0.9;
-const CDN_HIT_RATE = 0.95;
+export const CDN_HIT_RATE = 0.95;
 // Load at which a component counts as busy (slower) rather than fine.
 export const BUSY_AT = 0.75;
 
@@ -81,11 +81,31 @@ export const DATABASES = new Set([
   'sql-database',
   'nosql-database',
   'search-index',
+  'graph-database',
+  'geospatial-index',
+  'data-warehouse',
 ]);
 // Where queries go: the databases, and the router in front of their shards.
 export const DATA_PATH = new Set([...DATABASES, 'shard-router']);
 // Work is handed off when users do something, not when they only look.
-export const MESSAGING = new Set(['queue', 'pub-sub', 'stream']);
+export const MESSAGING = new Set([
+  'queue',
+  'pub-sub',
+  'stream',
+  'notification-service',
+]);
+
+// Batch jobs run on a schedule over data already stored: no live request
+// reaches them, and none waits for them.
+export const SCHEDULED = new Set(['batch-processing']);
+
+/**
+ * Monitoring collects on the side and batch jobs run on a schedule, so
+ * requests never wait for either.
+ */
+export function offTheRequestPath(kind: string): boolean {
+  return findKind(kind).category === 'observability' || SCHEDULED.has(kind);
+}
 
 /**
  * How a client's users are doing: answered fast, slowly, or with errors; or
@@ -334,7 +354,7 @@ function failures(
     const kind = kindOf(id);
     if (DATABASES.has(kind) || MESSAGING.has(kind)) return [];
     const targets = (callees.get(id) ?? []).filter(
-      (to) => findKind(kindOf(to)).category !== 'observability',
+      (to) => !offTheRequestPath(kindOf(to)),
     );
     if (targets.length === 0) return [];
     if (SPLITTERS.has(kind)) return [targets];
@@ -380,6 +400,11 @@ function share(
   scenario: Scenario,
 ): Map<string, Share> {
   const result = new Map<string, Share>();
+  const kindOf = (id: string) => design.getNode(id).kind;
+  for (const to of targets.filter((id) => SCHEDULED.has(kindOf(id)))) {
+    result.set(to, { requests: 0 });
+  }
+  targets = targets.filter((id) => !SCHEDULED.has(kindOf(id)));
   if (targets.length === 0) return result;
   if (SPLITTERS.has(node.kind)) {
     for (const to of targets) {
@@ -393,7 +418,6 @@ function share(
     return result;
   }
 
-  const kindOf = (id: string) => design.getNode(id).kind;
   const usesCache = targets.some((to) => kindOf(to) === 'cache');
   const cacheMisses = usesCache ? 1 - CACHE_HIT_RATE : 1;
   const { primaries, replicas } = primariesAndReplicas(design, targets);

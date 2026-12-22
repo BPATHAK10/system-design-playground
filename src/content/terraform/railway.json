@@ -214,6 +214,52 @@
     },
     "alerting": {
       "note": "Railway can send deploy notifications; use a monitoring tool for alerts on metrics."
+    },
+    "service-discovery": {
+      "block": [
+        "# Servers register here, and find each other by name.",
+        "resource \"railway_service\" \"{id}\" {",
+        "  name         = \"{slug}\"",
+        "  project_id   = railway_project.main.id",
+        "  source_image = \"hashicorp/consul:1.19\"",
+        "}"
+      ],
+      "service": true
+    },
+    "batch-processing": {
+      "note": "Railway has no batch cluster: run jobs as a cron service, or use a hosted Spark service."
+    },
+    "graph-database": {
+      "block": [
+        "resource \"railway_service\" \"{id}\" {",
+        "  name         = \"{slug}\"",
+        "  project_id   = railway_project.main.id",
+        "  source_image = \"neo4j:5\"",
+        "",
+        "  volume = {",
+        "    name       = \"{slug}-data\"",
+        "    mount_path = \"/data\"",
+        "  }",
+        "}"
+      ],
+      "service": true
+    },
+    "geospatial-index": {
+      "block": [
+        "# Redis answers \"what's near here?\" with its geo commands.",
+        "resource \"railway_service\" \"{id}\" {",
+        "  name         = \"{slug}\"",
+        "  project_id   = railway_project.main.id",
+        "  source_image = \"redis:7\"",
+        "}"
+      ],
+      "service": true
+    },
+    "data-warehouse": {
+      "note": "Railway has no data warehouse: use a hosted one such as BigQuery or Snowflake, or ClickHouse as a service."
+    },
+    "notification-service": {
+      "note": "Push notifications go through Firebase Cloud Messaging or Apple's push service: call them from your app or worker."
     }
   },
   "connection": [
@@ -254,6 +300,16 @@
       "type": "railway_service",
       "match": "serverless",
       "kind": "function"
+    },
+    {
+      "type": "railway_service",
+      "match": "consul",
+      "kind": "service-discovery"
+    },
+    {
+      "type": "railway_service",
+      "match": "neo4j",
+      "kind": "graph-database"
     },
     {
       "type": "railway_service",

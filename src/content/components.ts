@@ -40,6 +40,8 @@ export interface ComponentKind {
    * it down. Everything else needs a second copy on the board for that.
    */
   redundant?: boolean;
+  /** Other words people search for it by ("reverse proxy", "mapreduce"). */
+  aliases?: string[];
   info: ComponentInfo;
 }
 
@@ -62,6 +64,25 @@ export function findKind(id: string): ComponentKind {
   const match = COMPONENT_KINDS.find((candidate) => candidate.id === id);
   if (!match) throw new Error(`Unknown component kind: ${id}`);
   return match;
+}
+
+/**
+ * Whether a component matches what's typed in the palette's search: every
+ * word must appear in its name, badge, category, examples or aliases.
+ */
+export function componentMatches(kind: ComponentKind, query: string): boolean {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const category = CATEGORIES.find((c) => c.id === kind.category)?.label;
+  const text = [
+    kind.label,
+    kind.badge,
+    category,
+    ...kind.info.examples,
+    ...(kind.aliases ?? []),
+  ]
+    .join(' ')
+    .toLowerCase();
+  return words.every((word) => text.includes(word));
 }
 
 export function categoryColor(category: Category): string {

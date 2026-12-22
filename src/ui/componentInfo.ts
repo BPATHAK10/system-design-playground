@@ -10,6 +10,8 @@ export function renderComponentInfo(
   container: HTMLElement,
   kind: ComponentKind,
   customLabel?: string,
+  /** Readings in the Library about it, each with a way to open it. */
+  related: { title: string; open: () => void }[] = [],
 ): void {
   const category = CATEGORIES.find(({ id }) => id === kind.category)!;
   const badge = element('span', 'badge', kind.badge);
@@ -36,6 +38,19 @@ export function renderComponentInfo(
   const samples = kind.info.samples ?? [];
   if (samples.length > 0) {
     container.append(section('What it looks like', samples.map(renderSample)));
+  }
+  if (related.length > 0) {
+    const items = related.map(({ title, open }) => {
+      const button = element('button', 'library-entry', title);
+      button.setAttribute('type', 'button');
+      button.addEventListener('click', open);
+      const item = element('li');
+      item.append(button);
+      return item;
+    });
+    const readings = element('ul', 'library-list');
+    readings.append(...items);
+    container.append(section('In your Library', [readings]));
   }
 }
 

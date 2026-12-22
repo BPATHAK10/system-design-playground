@@ -1,0 +1,32 @@
+{
+  "id": "geospatial-index",
+  "label": "Geospatial Index",
+  "badge": "GEO",
+  "category": "data",
+  "capacity": 20000,
+  "aliases": ["location", "nearby", "map", "geohash", "quadtree", "proximity"],
+  "info": {
+    "what": "Finds what's near a point on a map: the drivers closest to a rider, the shops around you.",
+    "why": "Measuring the distance to every driver on every request is far too slow. Geohashes or quadtrees cut the map into cells, so a search only looks at the few cells nearby.",
+    "analogy": "A city map cut into numbered squares: to find a taxi, you check your square and the ones around it.",
+    "examples": ["Redis geo commands", "PostGIS", "Elasticsearch geo queries"],
+    "samples": [
+      {
+        "type": "code",
+        "caption": "Drivers report where they are; riders search nearby",
+        "language": "redis",
+        "code": "GEOADD drivers -122.40 37.75 d42\nGEOSEARCH drivers\n  FROMLONLAT -122.41 37.76\n  BYRADIUS 2 km ASC COUNT 5"
+      },
+      {
+        "type": "table",
+        "caption": "Nearby drivers, closest first",
+        "columns": ["driver", "geohash", "distance"],
+        "rows": [
+          ["d42", "9q8yy9m", "0.4 km"],
+          ["d17", "9q8yy9t", "0.9 km"],
+          ["d88", "9q8yyc2", "1.7 km"]
+        ]
+      }
+    ]
+  }
+}

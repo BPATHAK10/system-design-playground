@@ -104,3 +104,15 @@ test('users failing because of a component that is down are told so', () => {
   assert.equal(status.label, 'Errors');
   assert.match(status.detail, /App Server is down, and nothing takes over/);
 });
+
+test('a batch job says it runs on a schedule, not on live traffic', () => {
+  const batch: DesignNode = { id: 'b', kind: 'batch-processing', x: 0, y: 0 };
+  const status = describeStatus(
+    batch,
+    { requests: 0, ratio: 0 },
+    undefined,
+    undefined,
+  );
+  assert.equal(status.label, 'On a schedule');
+  assert.equal(status.tone, 'idle');
+});

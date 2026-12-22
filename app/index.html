@@ -31,18 +31,32 @@
             >About the project ↗</a
           >
         </div>
-        <button id="map-open" class="nutshell-open" type="button">
-          <strong>Map</strong>
-          <span>Worlds, levels and bosses</span>
-        </button>
-        <button id="nutshell-open" class="nutshell-open" type="button">
-          <strong>In a nutshell</strong>
-          <span>The questions to ask before you build</span>
-        </button>
-        <button id="library-open" class="nutshell-open" type="button">
-          <strong>Library</strong>
-          <span>Interview questions and readings</span>
-        </button>
+        <nav class="sidebar-nav" aria-label="Learn">
+          <button
+            id="map-open"
+            class="nutshell-open"
+            type="button"
+            title="Worlds, levels and bosses"
+          >
+            Map
+          </button>
+          <button
+            id="nutshell-open"
+            class="nutshell-open"
+            type="button"
+            title="The questions to ask before you build"
+          >
+            Nutshell
+          </button>
+          <button
+            id="library-open"
+            class="nutshell-open"
+            type="button"
+            title="Interview questions and readings"
+          >
+            Library
+          </button>
+        </nav>
         <label class="field">
           <span>Start from</span>
           <select id="template-select"></select>
@@ -186,6 +200,23 @@
           >
         </button>
         <button
+          id="select-box"
+          class="board-button"
+          type="button"
+          aria-pressed="false"
+          title="Select several: drag a box around them, or hold Shift and drag. Shift- or Cmd-click adds or removes one. Esc cancels."
+          aria-label="Select several"
+        >
+          <svg
+            class="button-icon dashed-icon"
+            viewBox="0 0 16 16"
+            aria-hidden="true"
+          >
+            <path d="M1.5 5V1.5H5M11 1.5h3.5V5M14.5 11v3.5H11M5 14.5H1.5V11" />
+          </svg>
+          <span class="wide-only">Select</span>
+        </button>
+        <button
           id="tidy-up"
           class="board-button"
           type="button"
@@ -269,6 +300,21 @@
         </button>
       </div>
       <div id="exam-bar" class="exam-bar" role="status" hidden></div>
+      <div
+        id="picked-bar"
+        class="picked-bar"
+        role="toolbar"
+        aria-label="Selected components"
+        hidden
+      >
+        <span id="picked-count"></span>
+        <button type="button" class="secondary-button" data-action="delete">
+          Delete
+        </button>
+        <button type="button" class="secondary-button" data-action="clear">
+          Done
+        </button>
+      </div>
       <details id="flow-panel" class="flow-panel">
         <summary>
           <span class="flow-header-icon"></span>
@@ -287,61 +333,124 @@
         </summary>
         <div class="flow-body"></div>
       </details>
-      <details id="legend" class="legend" open>
-        <summary>Legend</summary>
-        <div class="legend-body">
-          <p id="legend-worst" class="legend-worst" hidden>
-            <strong>Worst day:</strong> 3× the usual traffic, and 4 database
-            queries per request.
-          </p>
-          <p id="legend-spike" class="legend-worst" hidden>
-            <strong>Spike:</strong> 10× the traffic for a moment.
-          </p>
-          <p class="legend-heading">Bar under a component: how busy it is</p>
-          <ul>
-            <li>
-              <span
-                class="legend-bar"
-                style="--fill: 35%; --color: var(--status-fine)"
-              ></span
-              >Fine
-            </li>
-            <li>
-              <span
-                class="legend-bar"
-                style="--fill: 85%; --color: var(--status-busy)"
-              ></span
-              >Busy: 75% full or more
-            </li>
-            <li>
-              <span
-                class="legend-bar"
-                style="--fill: 100%; --color: var(--status-over)"
-              ></span
-              >Too busy: more than it can handle
-            </li>
-          </ul>
-          <p class="legend-heading">Dot on a client: how its users are doing</p>
-          <ul>
-            <li><span class="legend-dot legend-fine">✓</span>Fast</li>
-            <li><span class="legend-dot legend-busy">!</span>Slow</li>
-            <li><span class="legend-dot legend-over">✕</span>Errors</li>
-            <li>
-              <span class="legend-dot legend-busy">…</span>Delayed: background
-              work falls behind
-            </li>
-          </ul>
-          <p class="legend-note">
-            Click a client, then <strong>Users</strong>, to change the traffic.
-            Orange or red? Click it, then <strong>Fix</strong>, to see what to
-            try.
-          </p>
-          <p class="legend-note">
-            Capacities are rough teaching figures, not benchmarks: real ones
-            depend on the machine and the work each request does.
-          </p>
+      <div id="traffic-panel" class="traffic-panel" hidden>
+        <div id="traffic-trace" class="traffic-trace" hidden></div>
+        <div class="traffic-controls" role="toolbar" aria-label="Traffic">
+          <button
+            id="traffic-play"
+            class="traffic-button"
+            type="button"
+            aria-label="Pause"
+            title="Pause or play the traffic"
+          >
+            ⏸
+          </button>
+          <button
+            id="traffic-step"
+            class="traffic-button"
+            type="button"
+            aria-label="One step"
+            title="Move on a quarter of a second"
+          >
+            ⏭
+          </button>
+          <select id="traffic-speed" aria-label="Speed">
+            <option value="0.25">¼×</option>
+            <option value="0.5">½×</option>
+            <option value="1" selected>1×</option>
+            <option value="2">2×</option>
+            <option value="4">4×</option>
+          </select>
+          <button
+            id="traffic-follow"
+            class="traffic-button traffic-follow"
+            type="button"
+            title="Follow one request from the busiest users, hop by hop"
+          >
+            Follow one
+          </button>
         </div>
-      </details>
+        <p id="traffic-scale" class="traffic-scale"></p>
+        <details id="legend" class="legend">
+          <summary>Legend</summary>
+          <div class="legend-body">
+            <p id="legend-worst" class="legend-worst" hidden>
+              <strong>Worst day:</strong> 3× the usual traffic, and 4 database
+              queries per request.
+            </p>
+            <p id="legend-spike" class="legend-worst" hidden>
+              <strong>Spike:</strong> 10× the traffic for a moment.
+            </p>
+            <p class="legend-heading">Dots: requests on their way</p>
+            <ul>
+              <li>
+                <span class="legend-dot legend-request"></span>A request going
+                out
+              </li>
+              <li>
+                <span class="legend-dot legend-answer"></span>Its answer coming
+                back
+              </li>
+              <li>
+                <span class="legend-dot legend-background"></span>Work handed to
+                a queue: nobody waits for it
+              </li>
+              <li>
+                <span class="legend-line"></span>Waiting in line at a busy part
+              </li>
+              <li>
+                <span class="legend-dot legend-over">✕</span>Dropped: too busy,
+                or down
+              </li>
+            </ul>
+            <p class="legend-heading">Bar under a component: how busy it is</p>
+            <ul>
+              <li>
+                <span
+                  class="legend-bar"
+                  style="--fill: 35%; --color: var(--status-fine)"
+                ></span
+                >Fine
+              </li>
+              <li>
+                <span
+                  class="legend-bar"
+                  style="--fill: 85%; --color: var(--status-busy)"
+                ></span
+                >Busy: 75% full or more
+              </li>
+              <li>
+                <span
+                  class="legend-bar"
+                  style="--fill: 100%; --color: var(--status-over)"
+                ></span
+                >Too busy: more than it can handle
+              </li>
+            </ul>
+            <p class="legend-heading">
+              Dot on a client: how its users are doing
+            </p>
+            <ul>
+              <li><span class="legend-dot legend-fine">✓</span>Fast</li>
+              <li><span class="legend-dot legend-busy">!</span>Slow</li>
+              <li><span class="legend-dot legend-over">✕</span>Errors</li>
+              <li>
+                <span class="legend-dot legend-busy">…</span>Delayed: background
+                work falls behind
+              </li>
+            </ul>
+            <p class="legend-note">
+              Click a client, then <strong>Users</strong>, to change the
+              traffic. Orange or red? Click it, then <strong>Fix</strong>, to
+              see what to try.
+            </p>
+            <p class="legend-note">
+              Capacities are rough teaching figures, not benchmarks: real ones
+              depend on the machine and the work each request does.
+            </p>
+          </div>
+        </details>
+      </div>
       <details id="shortcuts" class="shortcuts">
         <summary>⌨ Shortcuts</summary>
         <button
@@ -580,6 +689,17 @@
           ×
         </button>
         <div id="library-content" class="nutshell-content"></div>
+      </article>
+      <article id="reader" class="nutshell reader" hidden>
+        <button
+          id="reader-close"
+          class="icon-button"
+          type="button"
+          aria-label="Close the reading"
+        >
+          ×
+        </button>
+        <div id="reader-content" class="nutshell-content"></div>
       </article>
       <aside id="drawer" class="drawer" hidden>
         <button

@@ -31,6 +31,7 @@ test('a snapshot keeps the grade, latency, cost and size of the design', () => {
   const taken = withoutCache();
   assert.equal(taken.takenAt, '10:00');
   assert.equal(taken.components, 2);
+  assert.equal(taken.users, 172_800);
   assert.equal(taken.scores.length, 5);
   assert.ok(taken.p50Ms! > 0 && taken.p99Ms! > taken.p50Ms!);
   assert.ok(taken.cost > 0);
@@ -49,10 +50,11 @@ test('a time that never comes loses to any time', () => {
   assert.equal(worst.better, 'a');
 });
 
-test('equal numbers have no winner, and size is never judged', () => {
+test('equal numbers have no winner, and size and traffic are never judged', () => {
   const rows = compareSnapshots(withoutCache(), withoutCache());
   assert.ok(rows.every((r) => r.better === null));
   assert.equal(row(rows, 'Components').a, '2');
+  assert.equal(row(rows, 'Daily users').a, '172,800');
 });
 
 test('a higher score wins', () => {

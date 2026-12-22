@@ -1,48 +1,21 @@
-import {
-  type Contributor,
-  fetchContributors,
-  fetchStarCount,
-  formatCount,
-} from './github.ts';
+import { fetchStarCount, formatCount } from './github.ts';
+import { playScene } from './scene.ts';
 
-// Everything here is extra: if GitHub is unreachable or rate-limits the
-// visitor, the star count and the contributors section simply stay hidden.
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+playScene(
+  document.querySelector<HTMLCanvasElement>('#scene')!,
+  document.querySelector<HTMLElement>('#scene-caption')!,
+  { still },
+);
 
+// Extra: if GitHub is unreachable or rate-limits the visitor, the star
+// count beside the credit simply stays hidden.
 async function showStars() {
   const count = await fetchStarCount();
-  const link = document.querySelector<HTMLElement>('[data-stat="stars"]');
-  if (!link) return;
-  link.querySelector('.repo-stat-count')!.textContent = formatCount(count);
-  link.title = `${count.toLocaleString()} stars on GitHub`;
-  link.setAttribute('aria-label', link.title);
-  link.hidden = false;
+  const stat = document.querySelector<HTMLElement>('[data-stat="stars"]');
+  if (!stat) return;
+  stat.querySelector('.repo-stat-count')!.textContent = formatCount(count);
+  stat.title = `${count.toLocaleString()} stars on GitHub`;
+  stat.hidden = false;
 }
-
-async function showContributors() {
-  const contributors = await fetchContributors();
-  const section = document.getElementById('contributors');
-  if (!section || contributors.length === 0) return;
-  section.querySelector('ul')!.append(...contributors.map(contributorItem));
-  section.hidden = false;
-}
-
-function contributorItem(person: Contributor) {
-  const plural = person.contributions === 1 ? '' : 's';
-  const link = document.createElement('a');
-  link.href = person.profileUrl;
-  link.title = `${person.login}, ${person.contributions} contribution${plural}`;
-
-  const avatar = document.createElement('img');
-  avatar.src = person.avatarUrl;
-  avatar.alt = person.login;
-  avatar.width = avatar.height = 48;
-  avatar.loading = 'lazy';
-  link.append(avatar);
-
-  const item = document.createElement('li');
-  item.append(link);
-  return item;
-}
-
 showStars().catch(() => {});
-showContributors().catch(() => {});

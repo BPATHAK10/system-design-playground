@@ -1,11 +1,32 @@
-import { CATEGORIES, COMPONENT_KINDS } from '../content/components.ts';
+import {
+  CATEGORIES,
+  COMPONENT_KINDS,
+  componentMatches,
+} from '../content/components.ts';
 
 export const DRAG_FORMAT = 'application/x-system-component';
 
+/**
+ * The components, by category, with a search box on top: typing narrows
+ * the list, and Enter adds the first match to the board.
+ */
 export function renderPalette(
   container: HTMLElement,
   onPick: (kindId: string) => void,
 ): void {
+  const search = document.createElement('input');
+  search.type = 'search';
+  search.className = 'palette-search';
+  search.placeholder = 'Search: redis, kafka, push…';
+  search.setAttribute('aria-label', 'Search components');
+  const empty = document.createElement('p');
+  empty.className = 'palette-empty';
+  empty.textContent = 'No component matches.';
+  empty.hidden = true;
+  container.append(search, empty);
+
+  const items: { kindId: string; item: HTMLElement }[] = [];
+  const groups: HTMLElement[] = [];
   for (const category of CATEGORIES) {
     const group = document.createElement('section');
     group.className = 'palette-group';
@@ -28,10 +49,33 @@ export function renderPalette(
       });
       item.addEventListener('click', () => onPick(kind.id));
       group.append(item);
+      items.push({ kindId: kind.id, item });
     }
-
+    groups.push(group);
     container.append(group);
   }
+
+  const shown = () => items.filter(({ item }) => !item.hidden);
+  search.addEventListener('input', () => {
+    for (const { kindId, item } of items) {
+      const kind = COMPONENT_KINDS.find((k) => k.id === kindId)!;
+      item.hidden = !componentMatches(kind, search.value);
+    }
+    for (const group of groups) {
+      group.hidden = !group.querySelector('.palette-item:not([hidden])');
+    }
+    empty.hidden = shown().length > 0;
+  });
+  search.addEventListener('keydown', (event) => {
+    // Typing must not reach the board's shortcuts.
+    event.stopPropagation();
+    if (event.key === 'Enter' && shown().length > 0) {
+      onPick(shown()[0].kindId);
+    } else if (event.key === 'Escape' && search.value) {
+      search.value = '';
+      search.dispatchEvent(new Event('input'));
+    }
+  });
 }
 
 function heading(text: string): HTMLElement {

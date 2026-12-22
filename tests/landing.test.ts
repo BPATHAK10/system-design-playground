@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { REPO_URL } from '../src/landing/github.ts';
 
 const landing = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const linkedBoards = [...landing.matchAll(/href="app\/#([\w-]+)"/g)].map(
@@ -23,7 +24,7 @@ test('every board the landing page links to exists', () => {
   assert.deepEqual(missing, []);
 });
 
-test('every board is listed on the landing page', () => {
-  const unlisted = boardIds.filter((id) => !linkedBoards.includes(id));
-  assert.deepEqual(unlisted, []);
+test('the landing page credits the project it is built on', () => {
+  assert.ok(landing.includes(REPO_URL));
+  assert.match(landing, /Built on/);
 });

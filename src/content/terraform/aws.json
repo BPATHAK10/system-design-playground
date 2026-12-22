@@ -272,6 +272,65 @@
         "  name = \"{slug}\"",
         "}"
       ]
+    },
+    "service-discovery": {
+      "block": [
+        "# Servers register here, and find each other by name.",
+        "resource \"aws_service_discovery_http_namespace\" \"{id}\" {",
+        "  name = \"{slug}\"",
+        "}"
+      ]
+    },
+    "batch-processing": {
+      "note": "Run Spark or MapReduce jobs on Amazon EMR (aws_emr_cluster, with a service role and an instance profile), or as AWS Glue jobs."
+    },
+    "graph-database": {
+      "block": [
+        "resource \"aws_neptune_cluster\" \"{id}\" {",
+        "  cluster_identifier  = \"{slug}\"",
+        "  engine              = \"neptune\"",
+        "  skip_final_snapshot = true",
+        "}",
+        "",
+        "resource \"aws_neptune_cluster_instance\" \"{id}_instance\" {",
+        "  cluster_identifier = aws_neptune_cluster.{id}.id",
+        "  engine             = \"neptune\"",
+        "  instance_class     = \"db.t3.medium\"",
+        "}"
+      ]
+    },
+    "geospatial-index": {
+      "block": [
+        "# Redis answers \"what's near here?\" with its geo commands.",
+        "resource \"aws_elasticache_cluster\" \"{id}\" {",
+        "  cluster_id      = \"{slug}\"",
+        "  engine          = \"redis\"",
+        "  node_type       = \"cache.t3.micro\"",
+        "  num_cache_nodes = 1",
+        "}"
+      ]
+    },
+    "data-warehouse": {
+      "variables": ["db_password"],
+      "block": [
+        "resource \"aws_redshift_cluster\" \"{id}\" {",
+        "  cluster_identifier  = \"{slug}\"",
+        "  node_type           = \"dc2.large\"",
+        "  cluster_type        = \"single-node\"",
+        "  database_name       = \"analytics\"",
+        "  master_username     = \"admin\"",
+        "  master_password     = var.db_password",
+        "  skip_final_snapshot = true",
+        "}"
+      ]
+    },
+    "notification-service": {
+      "block": [
+        "# Point an SNS platform application (APNs or FCM) at this topic.",
+        "resource \"aws_sns_topic\" \"{id}\" {",
+        "  name = \"{slug}\"",
+        "}"
+      ]
     }
   },
   "importHints": [

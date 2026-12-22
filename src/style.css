@@ -85,24 +85,29 @@ body {
   text-decoration: underline;
 }
 
+/* Map, Nutshell and Library side by side, so the palette keeps its room. */
+.sidebar-nav {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
 .nutshell-open {
   display: flex;
   flex-direction: column;
+  align-items: center;
   gap: 2px;
-  padding: 10px 12px;
+  padding: 9px 6px;
+  font-weight: 650;
   border: 1px solid var(--accent-border);
   border-radius: 10px;
   background: var(--accent-fill);
   color: var(--accent);
   font: inherit;
   font-size: var(--text-ui);
-  text-align: left;
+  font-weight: 650;
+  text-align: center;
   cursor: pointer;
-}
-
-.nutshell-open span {
-  color: var(--muted);
-  font-size: var(--text-small);
 }
 
 .nutshell-open:hover,
@@ -166,6 +171,13 @@ select {
   font-size: var(--text-small);
 }
 
+/* On short screens the legend explains these once they're on. */
+@media (max-height: 860px) {
+  .toggle-hint {
+    display: none;
+  }
+}
+
 .toggle input {
   margin: 0;
   accent-color: var(--accent);
@@ -182,6 +194,46 @@ select {
   min-height: 0;
   overflow-y: auto;
   padding: 0 12px 12px;
+  /* Scrolled-to components stop below the search box, not under it. */
+  scroll-padding-top: 60px;
+}
+
+/* With the drawer open the board is narrower: its buttons show icons only. */
+@media (min-width: 721px) {
+  .board:has(.drawer:not([hidden])) .board-actions .wide-only {
+    display: none;
+  }
+}
+
+/* Stays in view while the list scrolls under it. */
+.palette-search {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  width: 100%;
+  min-height: 40px;
+  margin: 0 0 4px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-control);
+  border-top: 10px solid var(--panel);
+  border-radius: 8px;
+  background: var(--panel-raised);
+  background-clip: padding-box;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-ui);
+}
+
+.palette-empty {
+  margin: 12px 6px;
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+.palette-group[hidden],
+.palette-item[hidden],
+.palette-empty[hidden] {
+  display: none;
 }
 
 .palette-group h2 {
@@ -799,11 +851,132 @@ kbd {
 }
 
 /* Explains the load bars and health dots; shown while traffic is. */
-.legend {
+/* Traffic: play, pause, speed and follow, over the legend. */
+.traffic-panel {
   position: absolute;
   right: 16px;
   bottom: 16px;
+  display: grid;
+  gap: 6px;
   width: 280px;
+}
+
+.traffic-panel[hidden],
+.traffic-trace[hidden] {
+  display: none;
+}
+
+.traffic-controls {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  padding: 6px;
+  border: 1px solid var(--border-control);
+  border-radius: 10px;
+  background: rgba(39, 39, 39, 0.96);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+
+.traffic-button {
+  min-width: 36px;
+  min-height: 34px;
+  padding: 0 8px;
+  border: 1px solid var(--border-control);
+  border-radius: 8px;
+  background: var(--panel-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-ui);
+  cursor: pointer;
+}
+
+.traffic-button:hover,
+.traffic-button[aria-pressed='true'] {
+  border-color: var(--accent-border);
+  color: var(--accent);
+}
+
+.traffic-controls select {
+  width: auto;
+  min-height: 34px;
+  padding: 0 6px;
+}
+
+.traffic-follow {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.traffic-scale {
+  margin: 0;
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: var(--text-small);
+  text-shadow: 0 1px 2px #000;
+}
+
+/* In an exam the hop-by-hop times would give the latency away. */
+.exam-on #traffic-follow,
+.exam-on #traffic-trace {
+  display: none;
+}
+
+/* One followed request, hop by hop. */
+.traffic-trace {
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 10px 12px;
+  border: 1px solid var(--accent-border);
+  border-radius: 10px;
+  background: rgba(39, 39, 39, 0.97);
+  color: var(--text);
+  font-size: var(--text-small);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+}
+
+.traffic-trace h3 {
+  margin: 0 0 6px;
+  font-size: var(--text-ui);
+}
+
+.traffic-trace table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.traffic-trace td {
+  padding: 2px 0;
+  vertical-align: top;
+}
+
+.traffic-trace td:last-child {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.traffic-trace .trace-total td {
+  padding-top: 6px;
+  border-top: 1px solid var(--border);
+  font-weight: 650;
+}
+
+.traffic-trace p {
+  margin: 6px 0 0;
+  color: var(--muted);
+}
+
+.traffic-trace .trace-actions {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.traffic-trace .trace-actions .secondary-button {
+  width: auto;
+  margin: 0;
+}
+
+.legend {
   border: 1px solid var(--border-control);
   border-radius: 10px;
   background: rgba(39, 39, 39, 0.96);
@@ -813,7 +986,7 @@ kbd {
 }
 
 /* Out of the drawer's way when it is open on the right. */
-.board:has(.drawer:not([hidden])) .legend {
+.board:has(.drawer:not([hidden])) .traffic-panel {
   right: calc(var(--drawer-width) + 32px);
 }
 
@@ -851,6 +1024,9 @@ kbd {
 }
 
 .legend-body {
+  /* Room for the traffic controls above it, and the round buttons. */
+  max-height: calc(100vh - 360px);
+  overflow-y: auto;
   padding: 4px 14px 12px;
 }
 
@@ -925,6 +1101,36 @@ kbd {
 
 .legend-over {
   background: var(--status-over);
+}
+
+/* Small dots, like the ones on the board, centred where the big ones sit. */
+.legend-request,
+.legend-answer,
+.legend-background {
+  width: 10px;
+  height: 10px;
+  margin: 0 5px;
+}
+
+.legend-request {
+  background: #8fd0ff;
+}
+
+.legend-answer {
+  background: var(--status-fine);
+}
+
+.legend-background {
+  background: #ff7a90;
+}
+
+/* Three dots in a row: a line of requests waiting. */
+.legend-line {
+  flex: none;
+  width: 18px;
+  height: 6px;
+  background: radial-gradient(circle, #8fd0ff 2.5px, transparent 3px) 0 0 / 6px
+    6px repeat-x;
 }
 
 .legend-note {
@@ -1360,15 +1566,19 @@ kbd {
     display: none;
   }
 
-  .legend {
+  .traffic-panel {
     right: auto;
     left: 12px;
     bottom: 12px;
     width: min(280px, calc(100% - 80px));
   }
 
-  .board:has(.drawer:not([hidden])) .legend {
+  .board:has(.drawer:not([hidden])) .traffic-panel {
     display: none;
+  }
+
+  .traffic-trace {
+    max-height: 38vh;
   }
 
   /* Mid-height, where the thumb rests; above the bottom sheet when open. */
@@ -1861,6 +2071,43 @@ kbd {
   font-size: var(--text-ui);
 }
 
+/* Kind, status, source, topic, level: wraps to two columns on a phone. */
+.library-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 8px;
+  align-items: end;
+  margin: 8px 0 4px;
+}
+
+.library-select {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+.library-select select {
+  min-height: 40px;
+  padding: 6px 8px;
+  border: 1px solid var(--border-control);
+  border-radius: 8px;
+  background: var(--surface-node);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--text-ui);
+}
+
+.library-clear {
+  width: auto;
+  min-height: 40px;
+  margin: 0;
+}
+
+.library-count {
+  margin-top: 10px;
+}
+
 .library-shelf {
   margin-top: 18px;
   padding-top: 12px;
@@ -1918,6 +2165,88 @@ kbd {
 
 .library-entry:hover {
   border-color: var(--accent-border);
+}
+
+/* A row: the entry, then Done and Hide, each easy to hit with a thumb. */
+.library-row {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+}
+
+.library-row .library-entry {
+  flex: 1;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+}
+
+.library-entry-title {
+  flex: 1 1 60%;
+}
+
+/* On a phone the title gets the whole width; its tags go underneath. */
+@media (max-width: 720px) {
+  .library-entry-title {
+    flex-basis: 100%;
+  }
+
+  .library-row .library-entry {
+    gap: 4px 6px;
+  }
+}
+
+.library-mark {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1px solid var(--border-control);
+  border-radius: 8px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: var(--text-small);
+  cursor: pointer;
+}
+
+.library-mark:hover {
+  border-color: var(--accent-border);
+  color: var(--text);
+}
+
+.library-mark[aria-pressed='true'] {
+  border-color: var(--status-fine);
+  color: var(--status-fine);
+}
+
+.library-tag.done {
+  background: none;
+  color: var(--status-fine);
+}
+
+.library-like {
+  flex-basis: 100%;
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+
+.library-hidden-note {
+  flex: 1;
+  align-self: center;
+  color: var(--muted);
+  font-size: var(--text-ui);
+}
+
+.library-undo {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--accent-border);
+  border-radius: 8px;
+  background: var(--accent-fill);
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--text-ui);
+  cursor: pointer;
 }
 
 .library-tag {
@@ -2036,6 +2365,47 @@ kbd {
   display: none;
 }
 
+.reading-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.reading-actions .secondary-button {
+  width: auto;
+  margin-top: 12px;
+}
+
+/* A full-page reading: back to the Library or the Map, then the text. */
+.reading-back {
+  width: auto;
+  margin: 0 0 20px;
+}
+
+.reader .drawer-title {
+  font-size: 32px;
+  line-height: 1.25;
+}
+
+/* A question can cover the board, read full screen in one calm column. */
+@media (min-width: 721px) {
+  .drawer.drawer-wide {
+    left: 16px;
+    z-index: 14;
+    width: auto;
+  }
+
+  .drawer.drawer-wide #drawer-content {
+    max-width: var(--measure);
+    margin: 0 auto;
+  }
+
+  .board:has(.drawer-wide:not([hidden])) .flow-panel,
+  .board:has(.drawer-wide:not([hidden])) .advice {
+    display: none;
+  }
+}
+
 @media (max-width: 720px) {
   /* Below the top row of buttons, so the menu stays in reach. */
   .drawer.drawer-reading {
@@ -2045,8 +2415,11 @@ kbd {
 
   .reading-board {
     display: inline-block;
-    width: auto;
-    margin-top: 12px;
+  }
+
+  /* A reading already covers the board on a phone. */
+  .reading-layout {
+    display: none;
   }
 
   /* The round buttons would cover the text; Board brings them back. */
@@ -2223,6 +2596,34 @@ kbd {
 
 /* Exams: the bar with the time left, and the aids hidden until Submit. */
 /* Under the board's own buttons, top left: clear of the drawer. */
+/* While several components are picked: how many, and what to do. */
+.picked-bar {
+  position: absolute;
+  top: 64px;
+  left: 50%;
+  z-index: 18;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--accent-border);
+  border-radius: 12px;
+  background: var(--surface-menu);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  font-size: var(--text-ui);
+  transform: translateX(-50%);
+}
+
+.picked-bar[hidden] {
+  display: none;
+}
+
+.picked-bar .secondary-button {
+  width: auto;
+  margin: 0;
+  white-space: nowrap;
+}
+
 .exam-bar {
   position: absolute;
   top: 64px;

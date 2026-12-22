@@ -2,12 +2,13 @@ import { findKind } from '../content/components.ts';
 import { copiesOf, type Design } from '../model/design.ts';
 import { adviseConnection } from './connections.ts';
 import { COSTS, computeCost, type CostReport } from './cost.ts';
-import { computeLatency, watchesOnly, type PathLatency } from './latency.ts';
+import { computeLatency, type PathLatency } from './latency.ts';
 import {
   AVERAGE_DAY,
   BUSY_AT,
   DATABASES,
   MESSAGING,
+  offTheRequestPath,
   WORST_DAY,
   computeLoad,
   requestRoutes,
@@ -221,7 +222,7 @@ function waitedOn(design: Design): Set<string> {
   while (stack.length > 0) {
     const id = stack.pop()!;
     const { kind } = design.getNode(id);
-    if (seen.has(id) || watchesOnly(kind)) continue;
+    if (seen.has(id) || offTheRequestPath(kind)) continue;
     seen.add(id);
     if (!MESSAGING.has(kind) && !DATABASES.has(kind)) {
       stack.push(...forward(id));

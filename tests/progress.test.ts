@@ -50,6 +50,26 @@ test('the first world is open, the next opens once a boss is cleared', () => {
   );
 });
 
+test('a boss cleared out of order opens nothing until its own world is open', () => {
+  const three: World[] = [
+    ...worlds,
+    { id: 'three', title: 'Three', summary: '', levels: [], bosses: ['z'] },
+  ];
+  const states = worldStates(three, {
+    isDone: () => false,
+    isHere: () => true,
+    isCleared: (id) => id === 'primer/y',
+  });
+  assert.deepEqual(
+    states.map((s) => [s.unlocked, s.cleared]),
+    [
+      [true, false],
+      [false, false],
+      [false, false],
+    ],
+  );
+});
+
 test('levels only count where they are here, and done ones are counted', () => {
   const [one] = worldStates(worlds, {
     isDone: (r) => ref(r) === 'done:board:a',

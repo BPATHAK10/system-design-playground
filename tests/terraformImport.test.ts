@@ -159,6 +159,8 @@ test('every kind that exports a resource imports back as that kind', () => {
         'stream',
         'alerting',
         'websocket-gateway',
+        'notification-service',
+        'geospatial-index',
       ];
       assert.ok(
         kinds.includes(id) ||

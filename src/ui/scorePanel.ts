@@ -38,6 +38,13 @@ export function createScorePanel(
   showMe: (nodeId: string) => void,
 ): {
   update(design: Design, report: ScoreReport | null, worstDay: boolean): void;
+  /** Saves a design to compare, named in place of the time it was taken. */
+  keep(
+    slot: 'a' | 'b',
+    design: Design,
+    report: ScoreReport,
+    name: string,
+  ): void;
 } {
   const body = panel.querySelector<HTMLElement>('.flow-body')!;
   const letter = panel.querySelector<HTMLElement>('.score-letter')!;
@@ -153,6 +160,12 @@ export function createScorePanel(
   return {
     update(design, report, worstDay) {
       shown = { design, report, worstDay };
+      render();
+    },
+    keep(slot, design, report, name) {
+      snapshots[slot] = takeSnapshot(design, report, name);
+      // The board may have changed since the last update: show this one.
+      shown = { design, report, worstDay: shown?.worstDay ?? false };
       render();
     },
   };

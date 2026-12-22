@@ -11,6 +11,7 @@ import {
   type Health,
   type NodeLoad,
   type Scenario,
+  SCHEDULED,
 } from './load.ts';
 
 export type Tone = 'fine' | 'busy' | 'over' | 'idle';
@@ -49,6 +50,16 @@ export function describeStatus(
       measure: 'answers nothing',
       figures: 'Taken down to see what happens when it fails.',
       detail: 'Restore it from its wheel.',
+    };
+  }
+  if (SCHEDULED.has(node.kind)) {
+    return {
+      tone: 'idle',
+      label: 'On a schedule',
+      measure: '',
+      figures:
+        'Runs over stored data at set times, so live requests never reach it or wait for it.',
+      detail: '',
     };
   }
   if (!load) {
