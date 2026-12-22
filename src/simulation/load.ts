@@ -18,8 +18,8 @@ export const USER_LEVELS = [
 export const DEFAULT_USERS = 1_000;
 
 // A few visits a day, a few pages each, each page a few requests.
-const REQUESTS_PER_USER_PER_DAY = 50;
-const SECONDS_PER_DAY = 86_400;
+export const REQUESTS_PER_USER_PER_DAY = 50;
+export const SECONDS_PER_DAY = 86_400;
 
 /** The day being simulated: how hard traffic hits, and the database. */
 export interface Scenario {
@@ -37,9 +37,9 @@ export const AVERAGE_DAY: Scenario = { peak: 1, queriesPerRequest: 1 };
  */
 export const WORST_DAY: Scenario = { peak: 3, queriesPerRequest: 4 };
 // Most traffic in most apps is reading, not writing.
-const READ_SHARE = 0.8;
+export const READ_SHARE = 0.8;
 // Share of reads a cache, or requests a CDN, answers by itself.
-const CACHE_HIT_RATE = 0.9;
+export const CACHE_HIT_RATE = 0.9;
 const CDN_HIT_RATE = 0.95;
 // Load at which a component counts as busy (slower) rather than fine.
 export const BUSY_AT = 0.75;

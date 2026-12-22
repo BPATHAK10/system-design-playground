@@ -7,6 +7,7 @@ import {
   P99_FACTOR,
   type PathLatency,
 } from '../simulation/latency.ts';
+import { formatDollars, formatMs } from '../simulation/format.ts';
 import type { Grade, ScoreReport } from '../simulation/score.ts';
 import { element, foldOnPressOutside, section } from './dom.ts';
 
@@ -16,19 +17,6 @@ const GRADE_TONE: Record<Grade, string> = {
   C: 'busy',
   D: 'over',
 };
-
-/** "0.01 ms", "0.8 ms", "12 ms": enough precision to check by hand. */
-export function formatMs(ms: number): string {
-  if (ms > 0 && ms < 0.1) return `${Number(ms.toPrecision(1))} ms`;
-  return `${ms < 10 ? ms.toFixed(1) : Math.round(ms).toLocaleString('en-US')} ms`;
-}
-
-/** "$15.18", "$1,482": cents only while they matter. */
-export function formatDollars(dollars: number): string {
-  return dollars < 100
-    ? `$${dollars.toFixed(2)}`
-    : `$${Math.round(dollars).toLocaleString('en-US')}`;
-}
 
 function scoreBar(score: number): HTMLElement {
   const tone = score >= 7 ? 'fine' : score >= 4 ? 'busy' : 'over';

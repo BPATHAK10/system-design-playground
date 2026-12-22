@@ -133,6 +133,15 @@ The **Score** button (under the flow check) shows all three.
   alerting, and loses a point per cable that looks wrong or component nothing
   reaches. Grades: A from 8, B from 6, C from 4.
 
+### Work it out
+
+The **≈** button (under the score) asks for your own numbers on the board as
+it is: requests a second, how busy the busiest part is, p50 and p99, the
+monthly cost and what breaks first on the worst day. **Check** marks each
+right (within 10%), close (within 25%) or not quite, and shows the working
+step by step (`src/simulation/estimate.ts`). The questions come from the board
+and the simulation's rules, so there is nothing to look up.
+
 ## Content formats
 
 A component (`src/content/components/data/cache.json`, shortened):

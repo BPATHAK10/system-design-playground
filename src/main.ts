@@ -26,6 +26,7 @@ import { parseTerraform } from './model/terraformImport.ts';
 import { boardToPng } from './board/exportImage.ts';
 import { createFlowPanel } from './ui/flowPanel.ts';
 import { createScorePanel } from './ui/scorePanel.ts';
+import { createEstimatePanel } from './ui/estimatePanel.ts';
 import { createAdvice } from './ui/advice.ts';
 import { adviseConnection } from './simulation/connections.ts';
 import { checkFlow } from './simulation/flowCheck.ts';
@@ -1362,7 +1363,10 @@ const scorePanel = createScorePanel(
     scene.openWheel = `node:${id}`;
   },
 );
-// The check and the score rerun only when something they depend on changes.
+const estimatePanel = createEstimatePanel(
+  document.querySelector<HTMLDetailsElement>('#estimate-panel')!,
+);
+// The check, score and estimates rerun only when what they depend on changes.
 let checkedFor = '';
 
 function syncFlowPanel(): void {
@@ -1374,7 +1378,9 @@ function syncFlowPanel(): void {
   if (key === checkedFor) return;
   checkedFor = key;
   flowPanel.update(checkFlow(design, scenario()));
-  scorePanel.update(design, computeScore(design), worstToggle.checked);
+  const score = computeScore(design);
+  scorePanel.update(design, score, worstToggle.checked);
+  estimatePanel.update(design, score, worstToggle.checked);
 }
 
 /** Pulls one end of a cable out; the cable then follows the pointer. */

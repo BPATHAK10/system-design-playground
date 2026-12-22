@@ -1656,6 +1656,105 @@ kbd {
   border-bottom: 1px solid var(--border);
 }
 
+/* Estimate: work the numbers out, then check them. */
+.estimate-panel {
+  top: 176px;
+}
+
+.estimate-icon {
+  color: var(--accent);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.estimate-form {
+  display: grid;
+  gap: 18px;
+  margin-top: 16px;
+}
+
+.estimate-question {
+  display: grid;
+  gap: 6px;
+}
+
+.estimate-question label {
+  font-size: var(--text-ui);
+  font-weight: 600;
+}
+
+.estimate-question input,
+.estimate-question select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-control);
+  border-radius: 8px;
+  background: var(--surface-node);
+  color: var(--text);
+  font: inherit;
+  /* 16px or more, or phones zoom in on focus. */
+  font-size: var(--text-ui);
+}
+
+.estimate-question input:focus-visible,
+.estimate-question select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.estimate-verdict,
+.estimate-tally {
+  margin: 2px 0 0;
+  font-size: var(--text-ui);
+  font-weight: 700;
+}
+
+.estimate-tally {
+  margin-top: 12px;
+}
+
+.verdict-right {
+  color: var(--status-fine);
+}
+
+.verdict-close {
+  color: var(--status-busy);
+}
+
+.verdict-wrong {
+  color: var(--status-over);
+}
+
+.verdict-blank {
+  color: var(--muted);
+}
+
+.estimate-answer {
+  margin: 0;
+  font-size: var(--text-ui);
+}
+
+.estimate-working {
+  margin: 0;
+  padding-left: 1.4em;
+  color: var(--muted);
+  font-size: var(--text-ui);
+}
+
+.estimate-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.estimate-actions button {
+  flex: 1;
+  width: auto;
+  min-height: 44px;
+  margin-top: 0;
+}
+
 /* Out of the drawer's way when it is open on the right. */
 @media (min-width: 721px) {
   .board:has(.drawer:not([hidden])) .flow-panel {
@@ -1665,6 +1764,10 @@ kbd {
 
   .board:has(.drawer:not([hidden])) .score-panel {
     top: 68px;
+  }
+
+  .board:has(.drawer:not([hidden])) .estimate-panel {
+    top: 120px;
   }
 }
 
