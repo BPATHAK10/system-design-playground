@@ -38,28 +38,25 @@ export const drawer = document.querySelector<HTMLElement>('#drawer')!;
 const drawerContent = document.querySelector<HTMLElement>('#drawer-content')!;
 const drawerCloseButton = document.querySelector<HTMLElement>('#drawer-close')!;
 const lessonOpenButton = document.querySelector<HTMLElement>('#lesson-open')!;
+const wideButton = document.querySelector<HTMLElement>('#drawer-wide')!;
 
 const WIDE_KEY = 'pref:question-wide';
 const questionWide = () => readItem<boolean>(WIDE_KEY) === true;
 
-/** A question sits beside the board, or covers it to be read full screen. */
-function layoutToggle(): HTMLElement {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'secondary-button reading-layout';
-  const show = () => {
-    const wide = questionWide();
-    button.textContent = wide ? 'Side by side' : 'Full screen';
-    button.ariaPressed = String(wide);
-    drawer.classList.toggle('drawer-wide', wide);
-  };
-  button.addEventListener('click', () => {
-    writeItem(WIDE_KEY, questionWide() ? null : true);
-    show();
-  });
-  show();
-  return button;
+/** A reading sits beside the board, or covers it to be read full screen. */
+function showWide(reading: boolean): void {
+  const wide = reading && questionWide();
+  const label = wide ? 'Side by side' : 'Full screen';
+  wideButton.hidden = !reading;
+  wideButton.ariaPressed = String(wide);
+  wideButton.ariaLabel = label;
+  wideButton.title = label;
+  drawer.classList.toggle('drawer-wide', wide);
 }
+wideButton.addEventListener('click', () => {
+  writeItem(WIDE_KEY, questionWide() ? null : true);
+  showWide(true);
+});
 
 /**
  * The drawer explains the selected component; with nothing selected it
@@ -93,10 +90,7 @@ export function syncDrawer(): void {
     'drawer-reading',
     showLesson && !!session.currentReading,
   );
-  drawer.classList.toggle(
-    'drawer-wide',
-    showLesson && !!session.currentReading && questionWide(),
-  );
+  showWide(showLesson && !!session.currentReading);
 
   const backToBoard = () => setLessonOpen(false);
   if (node && session.drawerRequest!.view === 'fix') {
@@ -119,7 +113,6 @@ export function syncDrawer(): void {
       renderReading(drawerContent, reading, url, backToBoard, {
         extras: [examQuestions(key, session.examTyped)],
         exam: true,
-        actions: [layoutToggle()],
       });
     } else {
       const showMe = ([id]: string[]) => showNode(id);
@@ -129,7 +122,6 @@ export function syncDrawer(): void {
           : null;
       const answer = key ? { source: reading.source, key } : null;
       renderReading(drawerContent, reading, url, backToBoard, {
-        actions: [layoutToggle()],
         answerBoard: answer ? answerControl(answer) : undefined,
         // Revealing the whole answer fills an empty board with it.
         onAllRevealed: () => {
@@ -161,14 +153,10 @@ export function syncDrawer(): void {
     }
   } else if (showLesson && session.currentReading?.type === 'card') {
     const { card, source, check, answer } = session.currentReading;
-    renderLinkCard(
-      drawerContent,
-      card,
-      source,
-      backToBoard,
-      [check, ...(answer ? [answerControl(answer)] : [])],
-      [layoutToggle()],
-    );
+    renderLinkCard(drawerContent, card, source, backToBoard, [
+      check,
+      ...(answer ? [answerControl(answer)] : []),
+    ]);
   } else if (showLesson) {
     renderLesson(
       drawerContent,

@@ -483,6 +483,48 @@ kbd {
   display: none;
 }
 
+/* The drawer's left edge, dragged to widen it; not when it fills the board. */
+.drawer-resizer {
+  display: none;
+  position: absolute;
+  top: 16px;
+  bottom: 16px;
+  right: calc(var(--drawer-width) + 16px);
+  z-index: 6;
+  width: 12px;
+  transform: translateX(50%);
+  border-radius: 6px;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.drawer-resizer::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 4px;
+  width: 4px;
+  height: 40px;
+  margin-top: -20px;
+  border-radius: 2px;
+  background: var(--border);
+}
+
+.drawer-resizer:hover::after,
+.drawer-resizer:focus-visible::after,
+.drawer-resizer.resizing::after {
+  top: 0;
+  height: 100%;
+  margin-top: 0;
+  background: var(--accent-border);
+}
+
+@media (min-width: 721px) {
+  .drawer:not([hidden]):not(.drawer-wide) + .drawer-resizer {
+    display: block;
+  }
+}
+
 .icon-button {
   position: absolute;
   top: 12px;
@@ -501,6 +543,40 @@ kbd {
 .icon-button:hover {
   background: var(--panel-raised);
   color: var(--text);
+}
+
+/*
+ * Full screen and Close stay in the drawer's top corner as it scrolls:
+ * a row of no height, stuck 12px from the edge (the offset counts from
+ * inside the drawer's 22px padding), over the text below.
+ */
+.drawer-tools {
+  position: sticky;
+  top: -10px;
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  height: 0;
+  margin: -10px -12px 10px 0;
+}
+
+.drawer-tools .icon-button {
+  position: static;
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: rgb(39, 39, 39);
+}
+
+.drawer-tools .icon-button:hover {
+  background: var(--panel-raised);
+}
+
+.drawer-tools [hidden],
+#drawer-wide[aria-pressed='true'] .expand-icon,
+#drawer-wide:not([aria-pressed='true']) .shrink-icon {
+  display: none;
 }
 
 .eyebrow {
@@ -2667,7 +2743,7 @@ kbd {
   }
 
   /* A reading already covers the board on a phone. */
-  .reading-layout {
+  #drawer-wide {
     display: none;
   }
 
@@ -3014,6 +3090,10 @@ kbd {
     top: 72px;
     left: 12px;
     max-height: none;
+  }
+
+  .drawer:not([hidden]):not(.drawer-wide) + .drawer-resizer {
+    display: none;
   }
 
   .board:has(.drawer:not([hidden])) .flow-panel,

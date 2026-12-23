@@ -1,46 +1,89 @@
 /**
- * How the page is laid out around the board: the sidebar's width (dragged,
- * or with the arrow keys), the menu that slides it in on phones and
- * tablets, and the phone's … menu of board buttons.
+ * How the page is laid out around the board: the sidebar's and the drawer's
+ * widths (dragged, or with the arrow keys), the menu that slides the sidebar
+ * in on phones and tablets, and the phone's … menu of board buttons.
  */
-const sidebarResizer = document.querySelector<HTMLElement>('#sidebar-resizer')!;
 const menuToggle = document.querySelector<HTMLElement>('#menu-toggle')!;
 const menuBackdrop = document.querySelector<HTMLElement>('#menu-backdrop')!;
 
-const SIDEBAR_WIDTH_KEY = 'sdp:sidebar-width';
-const SIDEBAR_WIDTHS = { min: 220, max: 480, normal: 280 };
-function setSidebarWidth(width: number, remember = true): void {
-  const { min, max } = SIDEBAR_WIDTHS;
-  const clamped = Math.round(Math.min(max, Math.max(min, width)));
-  document.documentElement.style.setProperty('--sidebar-width', `${clamped}px`);
-  sidebarResizer.ariaValueNow = String(clamped);
-  if (remember) localStorage.setItem(SIDEBAR_WIDTH_KEY, String(clamped));
+/**
+ * A handle that sets a panel's width, kept on this device. A double-click
+ * goes back to the stylesheet's width; a smaller window narrows it to fit.
+ */
+function resizable(
+  handle: HTMLElement,
+  options: {
+    property: string;
+    key: string;
+    min: number;
+    max: () => number;
+    widthAt: (event: PointerEvent) => number;
+    widerKey: 'ArrowLeft' | 'ArrowRight';
+  },
+): void {
+  const { property, key, min, max, widthAt, widerKey } = options;
+  const root = document.documentElement;
+  const current = () =>
+    parseFloat(getComputedStyle(root).getPropertyValue(property));
+  const set = (width: number, remember = true) => {
+    const clamped = Math.round(Math.min(max(), Math.max(min, width)));
+    root.style.setProperty(property, `${clamped}px`);
+    handle.ariaValueNow = String(clamped);
+    if (remember) localStorage.setItem(key, String(clamped));
+  };
+  const restore = () => {
+    handle.ariaValueMax = String(max());
+    const saved = Number(localStorage.getItem(key));
+    if (saved) set(saved, false);
+    else handle.ariaValueNow = String(current());
+  };
+  handle.addEventListener('pointerdown', (event) => {
+    handle.setPointerCapture(event.pointerId);
+    handle.classList.add('resizing');
+  });
+  handle.addEventListener('pointermove', (event) => {
+    if (handle.hasPointerCapture(event.pointerId)) set(widthAt(event));
+  });
+  handle.addEventListener('pointerup', () =>
+    handle.classList.remove('resizing'),
+  );
+  handle.addEventListener('dblclick', () => {
+    root.style.removeProperty(property);
+    localStorage.removeItem(key);
+    restore();
+  });
+  handle.addEventListener('keydown', (event) => {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    event.stopPropagation();
+    set(current() + (event.key === widerKey ? 16 : -16));
+  });
+  window.addEventListener('resize', restore);
+  restore();
 }
-setSidebarWidth(
-  Number(localStorage.getItem(SIDEBAR_WIDTH_KEY)) || SIDEBAR_WIDTHS.normal,
-  false,
-);
-sidebarResizer.addEventListener('pointerdown', (event) => {
-  sidebarResizer.setPointerCapture(event.pointerId);
-  sidebarResizer.classList.add('resizing');
+
+resizable(document.querySelector<HTMLElement>('#sidebar-resizer')!, {
+  property: '--sidebar-width',
+  key: 'sdp:sidebar-width',
+  min: 220,
+  max: () => 480,
+  widthAt: (event) => event.clientX,
+  widerKey: 'ArrowRight',
 });
-sidebarResizer.addEventListener('pointermove', (event) => {
-  if (!sidebarResizer.hasPointerCapture(event.pointerId)) return;
-  setSidebarWidth(event.clientX);
-});
-sidebarResizer.addEventListener('pointerup', () =>
-  sidebarResizer.classList.remove('resizing'),
-);
-sidebarResizer.addEventListener('dblclick', () =>
-  setSidebarWidth(SIDEBAR_WIDTHS.normal),
-);
-sidebarResizer.addEventListener('keydown', (event) => {
-  const step =
-    event.key === 'ArrowRight' ? 16 : event.key === 'ArrowLeft' ? -16 : 0;
-  if (!step) return;
-  event.preventDefault();
-  event.stopPropagation();
-  setSidebarWidth(Number(sidebarResizer.ariaValueNow) + step);
+
+// The drawer grows leftwards from its right edge. Enough board stays beside
+// it for the toolbar, the round buttons and the traffic panel not to collide.
+const board = document.querySelector<HTMLElement>('.board')!;
+const drawer = document.querySelector<HTMLElement>('#drawer')!;
+const DRAWER_MIN = 320;
+const BOARD_LEFT_IN_VIEW = 480;
+resizable(document.querySelector<HTMLElement>('#drawer-resizer')!, {
+  property: '--drawer-width',
+  key: 'sdp:drawer-width',
+  min: DRAWER_MIN,
+  max: () => Math.max(DRAWER_MIN, board.clientWidth - BOARD_LEFT_IN_VIEW),
+  widthAt: (event) => drawer.getBoundingClientRect().right - event.clientX,
+  widerKey: 'ArrowLeft',
 });
 
 /** On phones the sidebar slides in over the board. */

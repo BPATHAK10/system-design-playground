@@ -830,16 +830,51 @@
         <div id="reader-content" class="nutshell-content"></div>
       </article>
       <aside id="drawer" class="drawer" hidden>
-        <button
-          id="drawer-close"
-          class="icon-button"
-          type="button"
-          aria-label="Close"
-        >
-          ×
-        </button>
+        <div class="drawer-tools">
+          <button
+            id="drawer-wide"
+            class="icon-button"
+            type="button"
+            aria-pressed="false"
+            hidden
+          >
+            <svg
+              class="button-icon expand-icon"
+              viewBox="0 0 16 16"
+              aria-hidden="true"
+            >
+              <path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" />
+            </svg>
+            <svg
+              class="button-icon shrink-icon"
+              viewBox="0 0 16 16"
+              aria-hidden="true"
+            >
+              <path d="M6 2v4H2M14 6h-4V2M10 14v-4h4M2 10h4v4" />
+            </svg>
+          </button>
+          <button
+            id="drawer-close"
+            class="icon-button"
+            type="button"
+            aria-label="Close"
+            title="Close"
+          >
+            ×
+          </button>
+        </div>
         <div id="drawer-content"></div>
       </aside>
+      <div
+        id="drawer-resizer"
+        class="drawer-resizer"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize the drawer"
+        aria-valuemin="320"
+        tabindex="0"
+        title="Drag to resize · double-click to reset"
+      ></div>
       <button id="lesson-open" class="lesson-open" type="button" hidden>
         Learn why
       </button>

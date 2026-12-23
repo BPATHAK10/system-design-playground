@@ -8,8 +8,8 @@ import { drawer } from './drawer.ts';
 import { bottomSheet } from './layout.ts';
 import { type Point } from '../model/geometry.ts';
 
-// Space the drawer covers on the right of the board when open.
-const DRAWER_SPACE = 472;
+// The drawer's gap from the board's right edge, and the same again beside it.
+const DRAWER_MARGIN = 32;
 // Gap between the drawer and the bottom of the board on phones.
 const DRAWER_GAP = 8;
 // Each tap on a zoom button zooms this much.
@@ -45,7 +45,13 @@ export function visibleBoardSize(): { width: number; height: number } {
   if (drawer.hidden) return { width, height };
   return bottomSheet.matches
     ? { width, height: height - drawer.offsetHeight - DRAWER_GAP }
-    : { width: width - DRAWER_SPACE, height };
+    : { width: width - drawerWidth() - DRAWER_MARGIN, height };
+}
+
+/** Side by side, even while a reading is full screen. */
+function drawerWidth(): number {
+  const root = document.documentElement;
+  return parseFloat(getComputedStyle(root).getPropertyValue('--drawer-width'));
 }
 
 export function boardSize() {

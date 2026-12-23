@@ -27,6 +27,7 @@
   --status-fine: #4fd1a5;
   --status-busy: #ffb454;
   --status-over: #ff7a90;
+  --sidebar-width: 280px;
   --drawer-width: 440px;
   --font-ui: 'Atkinson Hyperlegible Next', system-ui, sans-serif;
   --font-mono: 'Atkinson Hyperlegible Mono', ui-monospace, monospace;

@@ -144,8 +144,6 @@ export interface ReadingOptions {
   exam?: boolean;
   /** Full page: a button back to where it was opened, instead of Board. */
   backLabel?: string;
-  /** Buttons beside Board, such as the layout switch. */
-  actions?: HTMLElement[];
   /** Shown once every step is revealed: the answer, put on the board. */
   answerBoard?: HTMLElement;
   /** Called when the last step is revealed. */
@@ -173,7 +171,6 @@ export function renderReading(
     extras = [],
     exam = false,
     backLabel,
-    actions = [],
     answerBoard,
     onAllRevealed,
   } = options;
@@ -193,8 +190,8 @@ export function renderReading(
     element('p', 'eyebrow', question ? 'Question' : 'Reading'),
     element(backLabel ? 'h1' : 'h2', 'drawer-title', reading.title),
     credit,
-    readingActions(backLabel ? [] : [boardButton(onBoard)], actions),
   ];
+  if (!backLabel) children.push(readingActions(boardButton(onBoard)));
   if (reading.notice)
     children.push(element('p', 'reading-notice', reading.notice));
   if (lead) children.push(lead);
@@ -297,9 +294,9 @@ function backButton(label: string, onBack: () => void): HTMLElement {
   return back;
 }
 
-function readingActions(...groups: HTMLElement[][]): HTMLElement {
+function readingActions(...buttons: HTMLElement[]): HTMLElement {
   const row = element('div', 'reading-actions');
-  row.append(...groups.flat());
+  row.append(...buttons);
   return row;
 }
 
@@ -313,7 +310,6 @@ export function renderLinkCard(
   source: LinkSource,
   onBoard: () => void,
   extras: HTMLElement[] = [],
-  actions: HTMLElement[] = [],
 ): void {
   const open = link(
     `Open on ${source.name} ↗`,
@@ -324,7 +320,7 @@ export function renderLinkCard(
     element('p', 'eyebrow', `Question · ${source.name}`),
     element('h2', 'drawer-title', card.title),
     element('p', 'reading-credit', source.why),
-    readingActions([boardButton(onBoard)], actions),
+    readingActions(boardButton(onBoard)),
     open,
   ];
   const frame = document.createElement('iframe');
