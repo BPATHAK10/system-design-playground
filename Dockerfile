@@ -7,7 +7,9 @@
 # The build's output is the same on any machine, so it runs on the builder's
 # own platform even when making images for another (make ship).
 FROM --platform=$BUILDPLATFORM node:22-alpine AS build
-WORKDIR /app
+# Not /app: built from a folder of that name, Vite leaves out the landing
+# page (dist/index.html), taking it for the project's own app/ folder.
+WORKDIR /build
 COPY package*.json ./
 # No install scripts: a compromised package can't run code at build time.
 RUN npm ci --no-audit --no-fund --ignore-scripts
@@ -56,6 +58,6 @@ CMD ["node", "--disable-warning=ExperimentalWarning", "--max-old-space-size=96",
 FROM nginx:alpine-slim AS web
 LABEL project=system-design
 COPY deploy/nginx.conf deploy/security-headers.conf deploy/api-proxy.conf /etc/nginx/
-COPY --from=build /app/dist /usr/share/nginx/html
+COPY --from=build /build/dist /usr/share/nginx/html
 USER nginx
 EXPOSE 8080
