@@ -111,12 +111,17 @@ them. Linked questions use the keys of readings that answer the same question
 | `src/simulation/` | How busy things get, and what to try      |
 | `src/board/`      | The canvas: drawing, camera, snapping     |
 | `src/ui/`         | Panels, menus and drawers                 |
+| `src/app/`        | The app's parts, wired up by `main.ts`    |
 | `server/`         | The API for accounts and data             |
 | `deploy/`         | nginx and the Makefile's longer jobs      |
 | `tests/`          | One test file per source file             |
 
-Imports run one way: content and model ← simulation ← board and UI. Board
-and UI never import each other.
+Imports run one way: content and model ← simulation ← board and UI ← app.
+Board and UI never import each other. `src/app/` puts them together, one
+file per part of the app (boards, pages, questions, exams, the drawer,
+pointer and keyboard input…); what several parts share is in
+`src/app/state.ts`. An app file only declares things and sets up its own
+listeners as it loads; `main.ts` starts everything, in order.
 
 ## On the board
 
@@ -369,8 +374,8 @@ checks each file and names anything missing or wrong.
 `tests/<name>.test.ts` covers `src/**/<name>.ts`; for example,
 `tests/load.test.ts` covers `src/simulation/load.ts`. On top of that,
 `components`, `templates` and `landing` tests check every content file.
-The UI in `src/ui/` and `src/board/render.ts` has no unit tests: check it in
-the browser.
+The UI in `src/ui/`, `src/app/` and `src/board/render.ts` has no unit
+tests: check it in the browser.
 
 ```sh
 npm test                           # all
