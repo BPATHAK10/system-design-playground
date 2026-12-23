@@ -183,3 +183,19 @@ test('there is no score while nothing answers the users', () => {
   ]);
   assert.equal(passed, null);
 });
+
+test('a scheduled job costs no point for getting no traffic', () => {
+  const report = scoreOf(
+    {
+      users: 'client',
+      app: 'app-server',
+      db: 'sql-database',
+      nightly: 'batch-processing',
+    },
+    ['users>app', 'app>db', 'nightly>db'],
+  );
+  const reasons = dimension(report, 'operability').deductions.map(
+    (d) => d.reason,
+  );
+  assert.ok(!reasons.some((reason) => /never gets traffic/.test(reason)));
+});

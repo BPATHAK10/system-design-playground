@@ -21,7 +21,8 @@
       "kind": "client",
       "label": "Users",
       "x": 0,
-      "y": 120
+      "y": 120,
+      "users": 500000
     },
     {
       "id": "lb",

@@ -1,5 +1,5 @@
 import { findKind } from '../content/components.ts';
-import type { Design } from '../model/design.ts';
+import { serviceOf, type Design } from '../model/design.ts';
 import { averageTime, NETWORK_MS } from './latency.ts';
 import {
   CACHE_HIT_RATE,
@@ -109,13 +109,13 @@ export function planTrip(
     return true;
   }
 
-  /** A copy that's out is skipped when something else of its kind works. */
+  /** A copy that's out is skipped when another copy of its service works. */
   function working(caller: string, choice: string): string {
     if (!isOut(choice)) return choice;
-    const kind = kindOf(choice);
+    const service = serviceOf(design.getNode(choice));
     const instead = live
       .forward(caller)
-      .find((id) => kindOf(id) === kind && !isOut(id));
+      .find((id) => serviceOf(design.getNode(id)) === service && !isOut(id));
     return instead ?? choice;
   }
 
@@ -148,8 +148,9 @@ export function planTrip(
       .filter((to) => !offTheRequestPath(kindOf(to)) && !onTheWay.has(to));
     if (targets.length === 0) return true;
     if (SPLITTERS.has(kind)) {
-      const up = targets.filter((to) => !isOut(to));
-      return goAndBack(id, pick(up.length > 0 ? up : targets)) !== 'failed';
+      // A request is for one of its services; another copy of that service
+      // can take it, another service can't.
+      return goAndBack(id, working(id, pick(targets))) !== 'failed';
     }
     // Each kind it calls, in turn; a cache first, so a hit spares the data.
     const kinds = [...new Set(targets.map(kindOf))].sort(

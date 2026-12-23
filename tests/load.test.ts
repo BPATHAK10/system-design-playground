@@ -483,3 +483,37 @@ test('a question’s stated users are shared only among clients that send', () =
   });
   assert.ok(Math.abs(load.nodes.get(id('app'))!.requests - 500) < 1e-9);
 });
+
+test('a gateway never hands one service’s requests to a different service', () => {
+  const { design, id } = board(
+    {
+      users: 'client',
+      gw: 'api-gateway',
+      matching: 'app-server',
+      location: 'app-server',
+      trips: 'sql-database',
+    },
+    ['users>gw', 'gw>matching', 'gw>location', 'matching>trips'],
+  );
+  design.getNode(id('matching')).label = 'Matching Service';
+  design.getNode(id('location')).label = 'Location Service';
+  const load = computeLoad(design, {
+    ...AVERAGE_DAY,
+    down: new Set([id('trips')]),
+  });
+  assert.equal(load.health.get(id('users')), 'failing');
+});
+
+test('copies of one service still take over from each other', () => {
+  const { design, id } = board(
+    { users: 'client', lb: 'load-balancer', a: 'app-server', b: 'app-server' },
+    ['users>lb', 'lb>a', 'lb>b'],
+  );
+  design.getNode(id('a')).label = 'App Server 1';
+  design.getNode(id('b')).label = 'App Server 2';
+  const load = computeLoad(design, {
+    ...AVERAGE_DAY,
+    down: new Set([id('a')]),
+  });
+  assert.equal(load.health.get(id('users')), 'fast');
+});

@@ -1,5 +1,5 @@
 import { findKind } from '../content/components.ts';
-import { copiesOf, type Design } from '../model/design.ts';
+import { copiesOf, serviceOf, type Design } from '../model/design.ts';
 import { formatPercent } from './format.ts';
 import { adviseConnection } from './connections.ts';
 import { COSTS, computeCost, type CostReport } from './cost.ts';
@@ -17,6 +17,7 @@ import {
   offTheRequestPath,
   reachableFrom,
   requestRoutes,
+  SCHEDULED,
   SMALL_SCALE,
   WORST_DAY,
 } from './load.ts';
@@ -274,6 +275,10 @@ export function singlePointsOfFailure(design: Design): string[] {
  */
 export function withoutCopy(design: Design, ids: Iterable<string>): string[] {
   const { forward } = requestRoutes(design);
+  // A copy is another of the same service; a database's copy is any of its
+  // kind it copies changes to or from (a replica or standby).
+  const sameService = (a: string, b: string) =>
+    a !== b && serviceOf(design.getNode(a)) === serviceOf(design.getNode(b));
   const sameKind = (a: string, b: string) =>
     a !== b && design.getNode(a).kind === design.getNode(b).kind;
   return [...ids].filter((id) => {
@@ -286,7 +291,7 @@ export function withoutCopy(design: Design, ids: Iterable<string>): string[] {
       forward(node.id).includes(id),
     );
     const sharesCaller = callers.some((caller) =>
-      forward(caller.id).some((other) => sameKind(other, id)),
+      forward(caller.id).some((other) => sameService(other, id)),
     );
     const replicated =
       DATABASES.has(kind) &&
@@ -320,9 +325,11 @@ function spare(design: Design, worst: LoadReport): Deduction[] {
   const counted = new Set<string>();
   for (const caller of design.nodes) {
     const targets = forward(caller.id);
-    for (const kind of new Set(targets.map((id) => design.getNode(id).kind))) {
+    const serviceAt = (id: string) => serviceOf(design.getNode(id));
+    for (const service of new Set(targets.map(serviceAt))) {
+      const group = targets.filter((id) => serviceAt(id) === service);
+      const kind = design.getNode(group[0]).kind;
       if (!COSTS.kinds[kind]?.hourly) continue;
-      const group = targets.filter((id) => design.getNode(id).kind === kind);
       if (group.some((id) => counted.has(id))) continue;
       group.forEach((id) => counted.add(id));
       // Components on the board, each maybe standing for several copies.
@@ -382,7 +389,9 @@ function operability(
     }
   }
   for (const node of design.nodes) {
-    if (node.kind !== 'client' && !reached.has(node.id)) {
+    // A scheduled job runs at set times, not on requests: none expected.
+    const idle = !reached.has(node.id) && !SCHEDULED.has(node.kind);
+    if (node.kind !== 'client' && idle) {
       messy.push({
         points: 1,
         reason: `${nameOf(node.id)} never gets traffic, yet still has to be run.`,

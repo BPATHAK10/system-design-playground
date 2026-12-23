@@ -111,6 +111,7 @@ export function loadTemplate(design: Design, template: Template): void {
 
   design.clear();
   design.groups = (template.groups ?? []).map((group) => ({ ...group }));
+  design.giveGroupsIds();
   design.sketches = structuredClone(template.sketches ?? []);
 
   const designIds = new Map<string, string>();
@@ -170,7 +171,7 @@ export function toTemplate(design: Design): Template {
     summary: '',
     lesson: { problem: '', why: [], takeaways: [] },
     // Copies, so a later change on the board never alters what was saved.
-    groups: structuredClone(design.groups),
+    groups: design.groups.map(({ id: _id, ...group }) => ({ ...group })),
     nodes,
     cables,
     ...(design.sketches.length > 0

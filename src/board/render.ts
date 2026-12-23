@@ -139,10 +139,10 @@ export function render(
   );
   drawGrid(ctx, camera, size);
   scene.design.groups.forEach((group, index) => {
-    const selected = isSelected(scene, 'group', String(index));
+    const selected = isSelected(scene, 'group', group.id ?? '');
     const lit = selected || scene.hoveredGroup === index;
     // While its wheel is open, a group's dashes march around it.
-    const marching = selected && scene.openWheel === `group:${index}`;
+    const marching = selected && scene.openWheel === `group:${group.id}`;
     const dashOffset =
       marching && !reducedMotion.matches ? -scene.time * MARCHING_SPEED : 0;
     drawGroup(ctx, group, lit, dashOffset);

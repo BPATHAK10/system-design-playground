@@ -44,6 +44,23 @@ export function capacityOf(node: DesignNode, copies = copiesOf(node)): number {
   return (findKind(node.kind).capacity ?? Infinity) * copies;
 }
 
+/**
+ * Which service a component is part of. Copies share one ("App Server 1"
+ * and "App Server 2", or unnamed ones); different jobs don't ("Matching
+ * Service" and "Location Service", or shards like "Lisbon Shard"): one of
+ * them going down leaves its own work undone, not taken over by another.
+ */
+export function serviceOf(node: DesignNode): string {
+  const name = (node.label ?? '')
+    .trim()
+    .toLowerCase()
+    // A trailing copy number or letter: "App Server 2", "App Server B".
+    .replace(/\s+(\d+|[a-z])$/, '');
+  const unnamed =
+    name === '' || name === findKind(node.kind).label.toLowerCase();
+  return `${node.kind}:${unnamed ? '' : name}`;
+}
+
 /** The copies a component stands for: at least one. */
 export function copiesOf(node: DesignNode): number {
   return node.copies ?? 1;
@@ -66,6 +83,12 @@ export interface Cable {
 
 /** A labelled area drawn behind components, such as a region. */
 export interface Group {
+  /**
+   * Lasting while the board is open, through undo, so a selection or an
+   * open name field never ends up on another group when one before it goes.
+   * Not saved: a board gets fresh ones when it opens.
+   */
+  id?: string;
   label: string;
   x: number;
   y: number;
@@ -389,8 +412,18 @@ export class Design {
 
   /** Adds a group and returns its index. */
   addGroup(group: Group): number {
-    this.groups.push({ ...group });
+    this.groups.push({ ...group, id: this.newId('group') });
     return this.groups.length - 1;
+  }
+
+  /** Gives every group an id (a board just opened has none). */
+  giveGroupsIds(): void {
+    for (const group of this.groups) group.id ??= this.newId('group');
+  }
+
+  /** Where the group with this id is now, or -1 when it's gone. */
+  groupIndexOf(id: string): number {
+    return this.groups.findIndex((group) => group.id === id);
   }
 
   renameGroup(groupIndex: number, label: string): void {

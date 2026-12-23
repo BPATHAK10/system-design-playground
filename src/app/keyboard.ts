@@ -127,7 +127,7 @@ export function deleteSelection(): void {
   undoHistory.record(design);
   if (selection.type === 'node') design.removeNode(selection.id);
   else if (selection.type === 'cable') design.removeCable(selection.id);
-  else design.removeGroup(Number(selection.id));
+  else design.removeGroup(design.groupIndexOf(selection.id));
   scene.selection = null;
 }
 
@@ -169,7 +169,7 @@ export function forgetMissingSelection(): void {
     selection.type === 'node'
       ? design.hasNode(selection.id)
       : selection.type === 'group'
-        ? Number(selection.id) < design.groups.length
+        ? design.groupIndexOf(selection.id) >= 0
         : design.cables.some((cable) => cable.id === selection.id);
   if (!stillThere) scene.selection = null;
 }

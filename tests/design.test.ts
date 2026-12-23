@@ -4,6 +4,7 @@ import {
   Design,
   nextCopyLabel,
   portPosition,
+  serviceOf,
   type PortRef,
 } from '../src/model/design.ts';
 import { rectBetween } from '../src/model/geometry.ts';
@@ -254,7 +255,21 @@ test('a new group can be added and renamed', () => {
   const area = { x: 10, y: 20, width: 300, height: 200 };
   const index = design.addGroup({ label: 'Group', ...area });
   design.renameGroup(index, 'EU region');
-  assert.deepEqual(design.groups, [{ label: 'EU region', ...area }]);
+  const { id, ...group } = design.groups[0];
+  assert.deepEqual(group, { label: 'EU region', ...area });
+  assert.ok(id);
+});
+
+test('a group keeps its id when one before it goes', () => {
+  const design = new Design();
+  const area = { x: 0, y: 0, width: 100, height: 100 };
+  design.addGroup({ label: 'First', ...area });
+  const second = design.addGroup({ label: 'Second', ...area });
+  const id = design.groups[second].id!;
+  design.removeGroup(0);
+  assert.equal(design.groups[design.groupIndexOf(id)].label, 'Second');
+  design.removeGroup(design.groupIndexOf(id));
+  assert.equal(design.groupIndexOf(id), -1);
 });
 
 test('a dragged area is the same whichever corner it starts from', () => {
@@ -406,4 +421,17 @@ test('the eraser finds the strokes it touches, and they can be removed', () => {
   design.removeStrokes([0]);
   assert.equal(design.sketches.length, 1);
   assert.equal(design.sketches[0].points[1], 100);
+});
+
+test('copies share a service; differently named parts are different services', () => {
+  const design = new Design();
+  const named = (label?: string) => {
+    const node = design.addNode('app-server', { x: 0, y: 0 }, label);
+    return serviceOf(node);
+  };
+  assert.equal(named('App Server 1'), named('App Server 2'));
+  assert.equal(named('App Server A'), named('App Server'));
+  assert.equal(named(), named('App Server'));
+  assert.notEqual(named('Matching Service'), named('Location Service'));
+  assert.notEqual(named('Lisbon Shard'), named('Porto Shard'));
 });

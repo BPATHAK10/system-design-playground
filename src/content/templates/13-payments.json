@@ -80,7 +80,7 @@
     },
     {
       "id": "recon",
-      "kind": "worker",
+      "kind": "batch-processing",
       "label": "Reconciliation",
       "x": 1000,
       "y": 300

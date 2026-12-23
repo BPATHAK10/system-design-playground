@@ -1716,8 +1716,9 @@ kbd {
     max-height: 38vh;
   }
 
+  /* With the drawer up, the round buttons need that corner; pinch zooms. */
   .board:has(.drawer:not([hidden])) .zoom-controls {
-    top: 25%;
+    display: none;
   }
 
   .nutshell-signal {

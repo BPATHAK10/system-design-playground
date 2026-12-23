@@ -96,24 +96,28 @@ export function editCableLabel(cableId: string): void {
 }
 
 /** Opens the name field over a group's title, where its name is drawn. */
-export function editGroupName(groupIndex: number): void {
+export function editGroupName(groupId: string): void {
+  // Looked up each time: groups before it may come and go meanwhile.
+  const current = () => design.groups[design.groupIndexOf(groupId)];
+  const start = current();
+  if (!start) return;
   labelEditor.open({
-    text: design.groups[groupIndex].label,
+    text: start.label,
     placeholder: 'Name this group',
     position: () => {
-      const group = design.groups[groupIndex];
+      const group = current();
       // The field is centred, so half its width (100) lines it up left.
       return group
         ? { x: group.x + 114, y: group.y + GROUP_HANDLE_HEIGHT / 2 }
         : null;
     },
     save: (name) => {
-      const group = design.groups[groupIndex];
+      const group = current();
       const trimmed = name.trim();
       // A group always keeps a name, so its title strip can be grabbed.
       if (!group || !trimmed || trimmed === group.label) return;
       undoHistory.record(design);
-      design.renameGroup(groupIndex, trimmed);
+      design.renameGroup(design.groupIndexOf(groupId), trimmed);
     },
   });
 }
@@ -175,16 +179,19 @@ groupToolbar.addEventListener('click', (event) => {
   )?.dataset.action;
   const index = selectedGroup();
   if (index === null) return;
-  if (action === 'rename') editGroupName(index);
+  if (action === 'rename') editGroupName(design.groups[index].id!);
   if (action === 'resize') {
     scene.resizingGroup = scene.resizingGroup === index ? null : index;
   }
   if (action === 'delete') deleteSelection();
 });
 
+/** Where the selected group is now, if a group is selected. */
 function selectedGroup(): number | null {
   const selection = scene.selection;
-  return selection?.type === 'group' ? Number(selection.id) : null;
+  if (selection?.type !== 'group') return null;
+  const index = design.groupIndexOf(selection.id);
+  return index >= 0 ? index : null;
 }
 
 /** Resize handles belong to the selected group; selecting else hides them. */
@@ -206,7 +213,7 @@ export function syncGroupToolbar(): void {
   // Over the name, which sits at the left of the title strip.
   const name = { x: group.x + Math.min(100, group.width / 2), y: group.y - 6 };
   const target = worldToScreen(scene.camera, name);
-  const { x, y } = placeGroupWheel(String(index), target, pressOnScreen());
+  const { x, y } = placeGroupWheel(group.id!, target, pressOnScreen());
   groupToolbar.style.left = `${x}px`;
   groupToolbar.style.top = `${y}px`;
   resizeButton.ariaPressed = String(scene.resizingGroup === index);

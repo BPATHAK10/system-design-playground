@@ -21,14 +21,16 @@
       "kind": "client",
       "label": "Rider App",
       "x": 0,
-      "y": 60
+      "y": 60,
+      "users": 100000
     },
     {
       "id": "driver",
       "kind": "client",
       "label": "Driver App",
       "x": 0,
-      "y": 320
+      "y": 320,
+      "users": 100000
     },
     {
       "id": "gateway",

@@ -147,7 +147,7 @@ function finishGroup(start: Point, end: Point): void {
   undoHistory.record(design);
   const index = design.addGroup({ label: 'Group', ...area });
   setGroupMode(false);
-  editGroupName(index);
+  editGroupName(design.groups[index].id!);
 }
 
 function canPlugInto(from: PortRef) {
@@ -343,7 +343,8 @@ canvas.addEventListener('pointerdown', (event) => {
 
   const groupIndex = design.groupHandleAt(session.pointer);
   if (groupIndex >= 0) {
-    scene.selection = { type: 'group', id: String(groupIndex) };
+    const groupId = design.groups[groupIndex].id!;
+    scene.selection = { type: 'group', id: groupId };
     session.gesture = {
       type: 'moving-group',
       index: groupIndex,
@@ -353,7 +354,7 @@ canvas.addEventListener('pointerdown', (event) => {
     };
     // Touch screens have no double-click: holding the name renames it.
     longPress = {
-      timer: window.setTimeout(() => editGroupName(groupIndex), LONG_PRESS_MS),
+      timer: window.setTimeout(() => editGroupName(groupId), LONG_PRESS_MS),
       start: { x: event.clientX, y: event.clientY },
     };
     return;
@@ -421,7 +422,7 @@ canvas.addEventListener('dblclick', (event) => {
   const cable = design.cableAt(point);
   if (cable) return editCableLabel(cable.id);
   const groupIndex = design.groupHandleAt(point);
-  if (groupIndex >= 0) editGroupName(groupIndex);
+  if (groupIndex >= 0) editGroupName(design.groups[groupIndex].id!);
 });
 
 canvas.addEventListener('pointermove', (event) => {

@@ -86,7 +86,11 @@ test('loading a template brings its groups along', () => {
   const design = new Design();
   const region = { label: 'EU', x: 0, y: 0, width: 400, height: 300 };
   loadTemplate(design, tinyTemplate({ groups: [region] }));
-  assert.deepEqual(design.groups, [region]);
+  const { id, ...group } = design.groups[0];
+  assert.deepEqual(group, region);
+  // Ids are for the open board only, never saved.
+  assert.ok(id);
+  assert.deepEqual(toTemplate(design).groups, [region]);
 });
 
 test('an invalid template is refused and leaves the board untouched', () => {

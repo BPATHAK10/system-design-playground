@@ -2,6 +2,7 @@ import { findKind } from '../content/components.ts';
 import {
   capacityOf,
   copiesOf,
+  serviceOf,
   type Design,
   type DesignNode,
 } from '../model/design.ts';
@@ -450,6 +451,7 @@ function failures(
   const failed = new Map<string, string>();
   if (down.size === 0) return failed;
   const kindOf = (id: string) => design.getNode(id).kind;
+  const serviceAt = (id: string) => serviceOf(design.getNode(id));
   const causeOf = (id: string) => (down.has(id) ? id : failed.get(id));
   const needs = (id: string): string[][] => {
     const kind = kindOf(id);
@@ -458,9 +460,10 @@ function failures(
       (to) => !offTheRequestPath(kindOf(to)),
     );
     if (targets.length === 0) return [];
-    if (SPLITTERS.has(kind)) return [targets];
-    const kinds = [...new Set(targets.map(kindOf))];
-    return kinds.map((k) => targets.filter((to) => kindOf(to) === k));
+    // Each service it calls needs one working copy; a splitter too: it can
+    // send a service's requests to another copy, not to another service.
+    const services = [...new Set(targets.map(serviceAt))];
+    return services.map((s) => targets.filter((to) => serviceAt(to) === s));
   };
   for (let changed = true; changed;) {
     changed = false;
@@ -523,9 +526,12 @@ function share(
   const usesCache = targets.some((to) => kindOf(to) === 'cache');
   const cacheMisses = usesCache ? 1 - CACHE_HIT_RATE : 1;
   const { primaries, replicas } = primariesAndReplicas(design, targets);
-  // Several of the same kind (copies of a server, say) share the work.
-  const sameKind = (kind: string) =>
-    targets.filter((to) => kindOf(to) === kind).length;
+  // Copies of one service share the work; each other service it calls
+  // gets every request.
+  const copiesAmong = (id: string) =>
+    targets.filter(
+      (to) => serviceOf(design.getNode(to)) === serviceOf(design.getNode(id)),
+    ).length;
   for (const to of targets) {
     const kind = kindOf(to);
     const queries = sent * scenario.queriesPerRequest;
@@ -540,7 +546,7 @@ function share(
       result.set(to, { requests: reads / replicas.length });
       continue;
     }
-    let requests = sent / sameKind(kind);
+    let requests = sent / copiesAmong(to);
     if (MESSAGING.has(kind) && !actionsOnly) {
       requests *= 1 - READ_SHARE;
     } else if (DATA_PATH.has(kind) && !DATA_PATH.has(node.kind)) {
