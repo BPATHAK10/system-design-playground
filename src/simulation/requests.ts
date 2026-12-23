@@ -47,7 +47,6 @@ export interface TripWorld {
   /** The routes with the parts taken down: where they really go now. */
   live: RequestRoutes;
   load: LoadReport;
-  down: ReadonlySet<string>;
 }
 
 /** Seconds a request waits in line, on screen, at a part this busy. */
@@ -81,7 +80,10 @@ export function planTrip(
   random: () => number = Math.random,
   background = false,
 ): Trip {
-  const { design, routes, live, load, down } = world;
+  const { design, routes, live, load } = world;
+  // Taken down with no copy left; or failing because of what is.
+  const { down } = live;
+  const isOut = (id: string) => down.has(id) || live.failed.has(id);
   const kindOf = (id: string) => design.getNode(id).kind;
   const read = random() < READ_SHARE;
   const legs: Leg[] = [];
@@ -107,13 +109,13 @@ export function planTrip(
     return true;
   }
 
-  /** A copy that's down is skipped when something else of its kind works. */
+  /** A copy that's out is skipped when something else of its kind works. */
   function working(caller: string, choice: string): string {
-    if (!isDown(choice)) return choice;
+    if (!isOut(choice)) return choice;
     const kind = kindOf(choice);
     const instead = live
       .forward(caller)
-      .find((id) => kindOf(id) === kind && !isDown(id));
+      .find((id) => kindOf(id) === kind && !isOut(id));
     return instead ?? choice;
   }
 
@@ -124,7 +126,7 @@ export function planTrip(
     const kind = kindOf(to);
     const hit =
       (kind === 'cache' && read && random() < CACHE_HIT_RATE) ||
-      (kind === 'cdn' && random() < CDN_HIT_RATE);
+      (kind === 'cdn' && read && random() < CDN_HIT_RATE);
     if (hit) answeredAt ??= to;
     onTheWay.add(to);
     const ok = hit || callOn(to);
@@ -146,7 +148,7 @@ export function planTrip(
       .filter((to) => !offTheRequestPath(kindOf(to)) && !onTheWay.has(to));
     if (targets.length === 0) return true;
     if (SPLITTERS.has(kind)) {
-      const up = targets.filter((to) => !isDown(to));
+      const up = targets.filter((to) => !isOut(to));
       return goAndBack(id, pick(up.length > 0 ? up : targets)) !== 'failed';
     }
     // Each kind it calls, in turn; a cache first, so a hit spares the data.
@@ -162,7 +164,13 @@ export function planTrip(
       const split = ofKind.filter((other) => forThisRequest.includes(other));
       const to = working(id, pick(split.length > 0 ? split : ofKind));
       if (MESSAGING.has(calledKind)) {
-        // Only actions hand work on; the request doesn't wait for it.
+        // Only actions hand work on; the request doesn't wait for it, but
+        // it does wait for the queue to take it.
+        if (!read && isDown(to)) {
+          legs.push({ type: 'travel', from: id, to, back: false });
+          legs.push({ type: 'drop', at: to, why: 'down' });
+          return false;
+        }
         if (!read) {
           legs.push({
             type: 'hand-off',
@@ -171,7 +179,10 @@ export function planTrip(
         }
         continue;
       }
-      if (calledKind === 'cache' && !read) continue;
+      // Writes skip a cache beside the data, but go through one in front of
+      // it: that's the only way there.
+      const dataBeside = kinds.some((k) => DATA_PATH.has(k));
+      if (calledKind === 'cache' && !read && dataBeside) continue;
       if (cached && DATA_PATH.has(calledKind)) continue;
       const result = goAndBack(id, to);
       if (result === 'failed') return false;
@@ -193,14 +204,14 @@ function planHandOff(
 ): Trip {
   const trip = planTrip(world, queue, random, true);
   const handed: Leg = { type: 'travel', from: caller, to: queue, back: false };
-  const inQueue = world.down.has(queue)
+  const inQueue = world.live.down.has(queue)
     ? [{ type: 'drop', at: queue, why: 'down' } as Leg]
     : trip.legs;
   return {
     ...trip,
     from: caller,
     legs: [handed, ...inQueue],
-    answered: trip.answered && !world.down.has(queue),
+    answered: trip.answered && !world.live.down.has(queue),
   };
 }
 

@@ -1,21 +1,24 @@
 import { findKind } from '../content/components.ts';
 import { copiesOf, type Design } from '../model/design.ts';
+import { formatPercent } from './format.ts';
 import { adviseConnection } from './connections.ts';
 import { COSTS, computeCost, type CostReport } from './cost.ts';
 import { computeLatency, type PathLatency } from './latency.ts';
 import {
   AVERAGE_DAY,
   BUSY_AT,
-  DATABASES,
-  SMALL_SCALE,
-  MESSAGING,
-  offTheRequestPath,
-  WORST_DAY,
   computeLoad,
   dailyUsers,
-  requestRoutes,
+  DATABASES,
   type Health,
+  isAnswered,
   type LoadReport,
+  MESSAGING,
+  offTheRequestPath,
+  reachableFrom,
+  requestRoutes,
+  SMALL_SCALE,
+  WORST_DAY,
 } from './load.ts';
 
 export interface Deduction {
@@ -71,7 +74,8 @@ export function gradeFor(overall: number): Grade {
 /**
  * Scores a design out of 10 on five questions, from its simulated average
  * and worst days. Each lost point comes with the reason, so the score can
- * be argued with. Null until a client sends traffic somewhere.
+ * be argued with. Null until a client's requests reach something that
+ * answers them.
  */
 export function computeScore(design: Design): ScoreReport | null {
   const day = (scenario: typeof AVERAGE_DAY): Day => {
@@ -80,6 +84,10 @@ export function computeScore(design: Design): ScoreReport | null {
   };
   const average = day(AVERAGE_DAY);
   if (average.latency.size === 0) return null;
+  // Requests that only pass through a load balancer, or reach monitoring,
+  // get no answers: there's nothing yet to score.
+  const clients = design.nodes.filter((node) => node.kind === 'client');
+  if (!clients.some((client) => isAnswered(design, client.id))) return null;
   const worst = day(WORST_DAY);
   const cost = computeCost(design, average.load);
   const nameOf = (id: string) => design.nameOf(id);
@@ -181,7 +189,7 @@ function performance(
       const ratio = load.nodes.get(weakest)?.ratio ?? 0;
       found = {
         points: rule.points,
-        reason: `${nameOf(clientId)}: ${rule.outcome}. ${nameOf(weakest)} is at ${percent(ratio)} of what it can handle.`,
+        reason: `${nameOf(clientId)}: ${rule.outcome}. ${nameOf(weakest)} is at ${formatPercent(ratio)} of what it can handle.`,
         nodeId: weakest,
       };
     }
@@ -217,8 +225,8 @@ function scalability(
   if (points === 0) return [];
   const reason =
     ratio >= 1
-      ? `${nameOf(busiest)} already gets more than it can handle (${percent(ratio)}).`
-      : `${nameOf(busiest)} is at ${percent(ratio)}: about ${headroom.toFixed(1)}× today's traffic would fill it, and the worst day brings 3×.`;
+      ? `${nameOf(busiest)} already gets more than it can handle (${formatPercent(ratio)}).`
+      : `${nameOf(busiest)} is at ${formatPercent(ratio)}: about ${headroom.toFixed(1)}× today's traffic would fill it, and the worst day brings 3×.`;
   return [{ points, reason, nodeId: busiest }];
 }
 
@@ -245,15 +253,10 @@ function waitedOn(design: Design): Set<string> {
 /** Every component a client's requests reach, behind queues too. */
 export function reachedByTraffic(design: Design): Set<string> {
   const { clients, forward } = requestRoutes(design);
-  const seen = new Set<string>();
-  const stack = clients.flatMap((client) => forward(client.id));
-  while (stack.length > 0) {
-    const id = stack.pop()!;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    stack.push(...forward(id));
-  }
-  return seen;
+  return reachableFrom(
+    clients.map((client) => client.id),
+    forward,
+  );
 }
 
 /**
@@ -349,15 +352,7 @@ function operability(
   design: Design,
   nameOf: (id: string) => string,
 ): Deduction[] {
-  const { clients, forward } = requestRoutes(design);
-  const reached = new Set<string>();
-  const stack = clients.flatMap((client) => forward(client.id));
-  while (stack.length > 0) {
-    const id = stack.pop()!;
-    if (reached.has(id)) continue;
-    reached.add(id);
-    stack.push(...forward(id));
-  }
+  const reached = reachedByTraffic(design);
   const kinds = new Set([...reached].map((id) => design.getNode(id).kind));
   const deductions: Deduction[] = [];
   if (![...MEASURES].some((kind) => kinds.has(kind))) {
@@ -397,5 +392,3 @@ function operability(
   }
   return [...deductions, ...messy.slice(0, 4)];
 }
-
-const percent = (ratio: number) => `${Math.round(ratio * 100)}%`;

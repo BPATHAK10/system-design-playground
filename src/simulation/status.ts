@@ -1,5 +1,4 @@
-import { findKind } from '../content/components.ts';
-import { copiesOf, type DesignNode } from '../model/design.ts';
+import { capacityOf, copiesOf, type DesignNode } from '../model/design.ts';
 import { fixesFor } from './fixes.ts';
 import {
   AVERAGE_DAY,
@@ -43,7 +42,9 @@ export function describeStatus(
   if (node.kind === 'client') {
     return clientStatus(node, health, weakestName, scenario, weakestIsDown);
   }
-  if (scenario.down?.has(node.id)) {
+  const copies = copiesOf(node);
+  const oneCopyDown = !!scenario.down?.has(node.id) && copies > 1;
+  if (scenario.down?.has(node.id) && !oneCopyDown) {
     return {
       tone: 'over',
       label: 'Down',
@@ -72,9 +73,14 @@ export function describeStatus(
     };
   }
 
-  const capacity = (findKind(node.kind).capacity ?? Infinity) * copiesOf(node);
+  // One copy taken down leaves the others to carry everything.
+  const working = copies - (oneCopyDown ? 1 : 0);
+  const capacity = capacityOf(node, working);
   const measure = `${Math.round(load.ratio * 100)}% of what it can handle`;
   const figures =
+    (oneCopyDown
+      ? `One of its ${copies} copies is down; the other ${working} carry on. `
+      : '') +
     `Receiving ${formatRequests(load.requests)} requests a second; ` +
     `it can handle about ${formatRequests(capacity)}.`;
   const tip = tipFor(node.kind);

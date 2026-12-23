@@ -49,6 +49,18 @@ export function check(file: string): Summary {
     if (!tables.has('users') && !tables.has('items')) {
       throw new Error("Not this app's data: no users or items.");
     }
+    // The API never makes triggers or views: in a file to restore, they
+    // would be someone's code running inside it.
+    const extra = db
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type IN ('trigger', 'view')",
+      )
+      .all();
+    if (extra.length > 0) {
+      throw new Error(
+        `Not restored: it has triggers or views (${extra.map((row) => row.name).join(', ')}).`,
+      );
+    }
     const count = (table: string) =>
       tables.has(table)
         ? Number(db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get()?.n)
@@ -110,7 +122,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     } else if (command === 'users') {
       const accounts = users(dataFile);
       for (const { email, created, items } of accounts) {
-        console.log(`${created}  ${String(items).padStart(5)} items  ${email}`);
+        // Escaped, so an odd character can't steer the terminal.
+        const shown = JSON.stringify(email).slice(1, -1);
+        console.log(`${created}  ${String(items).padStart(5)} items  ${shown}`);
       }
       if (accounts.length === 0) console.log('No accounts yet.');
     } else {

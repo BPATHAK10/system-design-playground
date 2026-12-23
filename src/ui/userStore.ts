@@ -2,6 +2,7 @@ import {
   changedSince,
   exportFile,
   fitsOnServer,
+  jsonBytes,
   mergeItems,
   readExport,
   readItems,
@@ -21,10 +22,10 @@ const SYNC_AFTER_CHANGE_MS = 1_000;
 // Often enough to pick up changes made on another device.
 const SYNC_EVERY_MS = 30_000;
 // Changes go in batches well under the API's 2 MB a request, so a first sync
-// of a big account still gets through.
-const BATCH_CHARS = 500_000;
+// of a big account still gets through. In bytes, as the API counts them.
+const BATCH_BYTES = 500_000;
 // Browsers refuse a request kept alive past closing the page above 64 KiB.
-const KEEPALIVE_CHARS = 60_000;
+const KEEPALIVE_BYTES = 60_000;
 
 export type SyncState =
   | { state: 'synced'; at: number }
@@ -49,19 +50,9 @@ let generation = 0;
 const watchers = new Set<(arrived: boolean) => void>();
 
 function load(): StoredItems {
-  let stored: StoredItems = {};
-  try {
-    // Everything this browser kept, however big: the size limit is the
-    // server's, and only decides what syncs.
-    stored =
-      readItems(
-        JSON.parse(localStorage.getItem(LOCAL_KEY) ?? '{}'),
-        Infinity,
-      ) ?? {};
-  } catch {
-    // Unreadable: start again rather than break the app.
-  }
-  return mergeItems(stored, fromEarlierVersions());
+  // Everything this browser kept, however big: the size limit is the
+  // server's, and only decides what syncs.
+  return mergeItems(stored(), fromEarlierVersions());
 }
 
 /**
@@ -86,13 +77,60 @@ function fromEarlierVersions(): StoredItems {
   return moved;
 }
 
+/**
+ * What this browser holds, as another tab may have saved it since. Unreadable,
+ * it starts again rather than break the app.
+ */
+function stored(): StoredItems {
+  try {
+    return (
+      readItems(
+        JSON.parse(localStorage.getItem(LOCAL_KEY) ?? '{}'),
+        Infinity,
+      ) ?? {}
+    );
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Saves here, keeping anything newer another tab saved meanwhile: two tabs
+ * open at once never write over each other's changes.
+ */
 function save(): void {
+  items = mergeItems(items, stored());
   try {
     localStorage.setItem(LOCAL_KEY, JSON.stringify(items));
   } catch {
     // Full or off: the data lasts until reload, and still syncs.
   }
 }
+
+/** Forgets this browser's copy entirely (another person's data). */
+function clearLocal(): void {
+  items = {};
+  localStorage.removeItem(LOCAL_KEY);
+}
+
+// Another tab saved, or signed in or out.
+window.addEventListener('storage', (event) => {
+  // A different person now (or nobody): this tab mustn't keep, and write
+  // back, the last person's data.
+  if (event.key === null || event.key === OWNER_KEY) {
+    location.reload();
+    return;
+  }
+  if (event.key !== LOCAL_KEY) return;
+  if (event.newValue === null) {
+    location.reload();
+    return;
+  }
+  const there = stored();
+  const arrived = Object.keys(changedSince(items, there)).length > 0;
+  items = mergeItems(items, there);
+  if (arrived) setStatus(status, true);
+});
 
 /** `arrived` says changes made on another device just came in. */
 function setStatus(next: SyncState, arrived = false): void {
@@ -174,7 +212,7 @@ async function checkAccount(): Promise<void> {
  */
 function adopt(email: string): void {
   const holder = localStorage.getItem(OWNER_KEY);
-  if (holder && holder !== email) items = {};
+  if (holder && holder !== email) clearLocal();
   localStorage.setItem(OWNER_KEY, email);
   save();
   account = email;
@@ -231,8 +269,7 @@ export async function signOut(): Promise<void> {
   } catch {
     // Offline: the cookie runs out by itself; the copy here is cleared anyway.
   }
-  items = {};
-  save();
+  clearLocal();
   localStorage.removeItem(OWNER_KEY);
   account = null;
   serverHas = {};
@@ -275,8 +312,8 @@ function nextBatch(): { batch: StoredItems; more: boolean } {
   const batch: StoredItems = {};
   let size = 0;
   for (const [index, [key, item]] of unsent().entries()) {
-    const itemSize = key.length + JSON.stringify(item).length;
-    if (index > 0 && size + itemSize > BATCH_CHARS) {
+    const itemSize = jsonBytes(key) + jsonBytes(item);
+    if (index > 0 && size + itemSize > BATCH_BYTES) {
       return { batch, more: true };
     }
     batch[key] = item;
@@ -302,7 +339,7 @@ async function syncNow(): Promise<void> {
         method: 'POST',
         // Finishes even if the page is closing, so a last change isn't
         // lost; browsers allow that only for small requests.
-        keepalive: body.length < KEEPALIVE_CHARS,
+        keepalive: jsonBytes(next.batch) < KEEPALIVE_BYTES,
         headers: { 'content-type': 'application/json' },
         body,
       });

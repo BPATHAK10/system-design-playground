@@ -1,13 +1,18 @@
-import type { Design } from '../model/design.ts';
 import { adviseConnection } from './connections.ts';
 import { fixesFor } from './fixes.ts';
+import { copiesOf, type Design } from '../model/design.ts';
 import {
   AVERAGE_DAY,
-  DATABASES,
-  SMALL_SCALE,
   computeLoad,
   dailyUsers,
+  DATABASES,
+  isAnswered,
+  outOfAction,
+  reachedAlongCables,
+  readsGoElsewhere,
   type Scenario,
+  SCHEDULED,
+  SMALL_SCALE,
 } from './load.ts';
 
 export interface FlowIssue {
@@ -64,13 +69,15 @@ export function checkFlow(
   }
 
   const load = computeLoad(design, scenario);
-  const reached = reachableFromClients(design);
+  const reached = reachedAlongCables(design);
 
   for (const client of clients) {
     const name = nameOf(client.id);
-    if (
-      !design.cablesOf(client.id).some(({ from }) => from.nodeId === client.id)
-    ) {
+    const cables = design.cablesOf(client.id);
+    if (!cables.some(({ from }) => from.nodeId === client.id)) {
+      // Someone who only receives (an on-call engineer paged by alerts)
+      // sends nothing, and that's fine.
+      if (cables.length > 0) continue;
       issues.push({
         level: 'error',
         title: `${name} isn't connected to anything`,
@@ -80,11 +87,21 @@ export function checkFlow(
       });
       continue;
     }
+    if (!isAnswered(design, client.id)) {
+      issues.push({
+        level: 'error',
+        title: `${name} gets no answers`,
+        why: 'Its requests only pass through, wait in a queue or reach monitoring: nothing here answers them.',
+        fix: 'Connect it through to an App Server (or a database or storage behind one).',
+        nodeId: client.id,
+      });
+      continue;
+    }
     const health = load.health.get(client.id);
     const weakestId = load.weakestLink.get(client.id);
     if (!health || health === 'fast' || !weakestId) continue;
     const weakest = nameOf(weakestId);
-    if (scenario.down?.has(weakestId)) {
+    if (outOfAction(design, scenario.down ?? new Set()).has(weakestId)) {
       const delayed = health === 'delayed';
       issues.push({
         level: delayed ? 'warning' : 'error',
@@ -99,7 +116,9 @@ export function checkFlow(
       });
       continue;
     }
-    const [best] = fixesFor(design.getNode(weakestId).kind);
+    const [best] = fixesFor(design.getNode(weakestId).kind, {
+      readsElsewhere: readsGoElsewhere(design, weakestId),
+    });
     const fix = best ? `${best.title}. ${best.why}` : 'Give it more capacity.';
     const outcome = {
       failing: {
@@ -137,6 +156,8 @@ export function checkFlow(
 
   for (const node of design.nodes) {
     if (node.kind === 'client' || reached.has(node.id)) continue;
+    // Scheduled jobs run over stored data at set times, not on requests.
+    if (SCHEDULED.has(node.kind)) continue;
     issues.push({
       level: 'warning',
       title: `${nameOf(node.id)} never gets traffic`,
@@ -167,7 +188,9 @@ export function checkFlow(
   const sharesTraffic = [...reached].some(
     (id) => design.getNode(id).kind === 'load-balancer',
   );
-  if (servers.length === 1 && !sharesTraffic) {
+  const alone =
+    servers.length === 1 && copiesOf(design.getNode(servers[0])) === 1;
+  if (alone && !sharesTraffic) {
     issues.push({
       level: 'suggestion',
       title: 'One server is a single point of failure',
@@ -181,21 +204,4 @@ export function checkFlow(
   }
 
   return { works: !issues.some(({ level }) => level === 'error'), issues };
-}
-
-/** Every component a client's traffic can reach by following the cables. */
-function reachableFromClients(design: Design): Set<string> {
-  const seen = new Set<string>();
-  const stack = design.nodes
-    .filter((node) => node.kind === 'client')
-    .map((node) => node.id);
-  while (stack.length > 0) {
-    const id = stack.pop()!;
-    for (const { from, to } of design.cables) {
-      if (from.nodeId !== id || seen.has(to.nodeId)) continue;
-      seen.add(to.nodeId);
-      stack.push(to.nodeId);
-    }
-  }
-  return seen;
 }

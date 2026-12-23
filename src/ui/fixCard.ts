@@ -24,6 +24,7 @@ export function renderComponentFix(
   node: DesignNode,
   load: NodeLoad | undefined,
   actions: FixCardActions,
+  fixes: Fix[] = fixesFor(node.kind),
 ): void {
   const kind = findKind(node.kind);
   const ratio = load?.ratio ?? 0;
@@ -44,7 +45,7 @@ export function renderComponentFix(
       'drawer-lede',
       `It's receiving about ${formatRate(requests)}; one ${kind.label} can handle about ${formatRate(capacity)}. ${verdict}`,
     ),
-    section('Try this', [fixList(fixesFor(node.kind), actions)]),
+    section('Try this', [fixList(fixes, actions)]),
   );
 }
 

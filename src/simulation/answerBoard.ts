@@ -1,3 +1,4 @@
+import { findKind } from '../content/components.ts';
 import { copiesOf, type Design } from '../model/design.ts';
 import { tidyUp } from '../model/layout.ts';
 import type { Template } from '../model/templates.ts';
@@ -32,8 +33,6 @@ export function usualWiring(templates: Template[]): Wiring {
 /** Where a kind no lesson board wires yet hangs from: a server. */
 const UNWIRED_FROM = ['app-server', 'worker'];
 
-/** How busy the answer's parts may get at the stated traffic. */
-const SIZED_TO = 0.6;
 const SIZING_PASSES = 8;
 
 export interface AnswerBoardNotes {
@@ -188,8 +187,11 @@ function sizeCopies(design: Design, scenario: Scenario): void {
       if (node.kind === 'client') continue;
       const ratio = load.nodes.get(node.id)?.ratio ?? 0;
       if (ratio <= BUSY_AT || !Number.isFinite(ratio)) continue;
+      // As many as keep it under busy, plus one spare to take over: what the
+      // score's cost check allows, so the answer loses no points for it.
       const copies = copiesOf(node);
-      design.setCopies(node.id, Math.ceil((copies * ratio) / SIZED_TO));
+      const spare = findKind(node.kind).redundant ? 0 : 1;
+      design.setCopies(node.id, Math.ceil((copies * ratio) / BUSY_AT) + spare);
       changed = true;
     }
     if (!changed) return;

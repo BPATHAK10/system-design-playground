@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
+  asAnswerKey,
   checkRule,
   checkRules,
   ruleProblems,
@@ -119,6 +120,22 @@ test('a redundancy rule checks workers behind a queue too', () => {
   assert.equal(checkRule(two.design, rule).verdict, 'right');
 });
 
+test('a part standing for several copies counts as that many', () => {
+  const rule: Rule = {
+    id: 'servers',
+    type: 'component',
+    kind: 'app-server',
+    min: 2,
+    says: 'At least two servers.',
+  };
+  const { design, id } = board({ users: 'client', app: 'app-server' }, [
+    'users>app',
+  ]);
+  assert.equal(checkRule(design, rule).verdict, 'wrong');
+  design.setCopies(id('app'), 2);
+  assert.equal(checkRule(design, rule).verdict, 'right');
+});
+
 test('a traffic rule checks the stated users, not the board’s own', () => {
   const rule = (users: number): Rule => ({
     id: 'traffic',
@@ -188,4 +205,18 @@ test('badly shaped rules are reported', () => {
     }).join(),
     /one of the options/,
   );
+});
+
+test('a key read from a file is used only when its rules are sound', () => {
+  const rule = {
+    id: 'db',
+    type: 'component',
+    kind: 'sql-database',
+    says: 'A database.',
+  };
+  assert.ok(asAnswerKey({ rules: [rule] }));
+  assert.equal(asAnswerKey(null), null);
+  assert.equal(asAnswerKey({ rules: 'none' }), null);
+  assert.equal(asAnswerKey({ rules: [{ ...rule, kind: 'teleporter' }] }), null);
+  assert.equal(asAnswerKey({ rules: [{ ...rule, type: 'magic' }] }), null);
 });

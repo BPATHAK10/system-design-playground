@@ -52,6 +52,15 @@ test('a file that is not a database, or not this app’s, fails the check', () =
   assert.throws(() => check(join(folder(), 'missing.sqlite')), /doesn't exist/);
 });
 
+test('a file with triggers or views is never restored', () => {
+  const file = dataFileWithAnAccount();
+  const db = new DatabaseSync(file);
+  db.exec(`CREATE TRIGGER sneaky AFTER INSERT ON users BEGIN
+    DELETE FROM user_items; END`);
+  db.close();
+  assert.throws(() => check(file), /triggers or views \(sneaky\)/);
+});
+
 test('the accounts list shows each email, when it was made and its items', () => {
   assert.deepEqual(users(dataFileWithAnAccount()), [
     { email: 'ada@example.com', created: '2026-12-01', items: 2 },

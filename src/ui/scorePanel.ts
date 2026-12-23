@@ -88,7 +88,7 @@ export function createScorePanel(
         element(
           'p',
           'drawer-lede',
-          'Connect a client to something to get a score.',
+          'Nothing answers your users yet: connect them through to a server or a database to get a score.',
         ),
       );
       return;

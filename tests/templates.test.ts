@@ -276,13 +276,15 @@ test('a saved board is a copy: later changes on the board leave it alone', () =>
   assert.deepEqual(saved.groups, []);
 });
 
-test('a client needs more than 0 users', () => {
+test('a client needs between 1 and 10 billion users', () => {
   const problems = validateTemplate(
     tinyTemplate({
       nodes: [{ id: 'client', kind: 'client', users: 0, x: 0, y: 0 }],
     }),
   );
-  assert.ok(problems.includes('Node "client" needs more than 0 users'));
+  assert.ok(
+    problems.includes('Node "client" needs between 1 and 10 billion users'),
+  );
 });
 
 test('a sketch that is not a list of points is refused', () => {

@@ -16,16 +16,20 @@ export default defineConfig({
     // Never served, even with the dev server open to the Wi-Fi: secrets,
     // the API's database and its backups, and your own files here.
     fs: {
+      // A pattern with a slash is matched against the full path, so those
+      // start with **/.
       deny: [
         '.env',
         '.env.*',
         '*.{crt,pem,key}',
         '**/.git/**',
-        'data/**',
-        'backups/**',
+        '**/data/**',
+        '**/backups/**',
+        '**/.claude/**',
         '**/*.sqlite*',
         '*.tf',
         'system-design-data-*.json',
+        'compose.override.yaml',
       ],
     },
   },

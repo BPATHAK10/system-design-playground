@@ -53,3 +53,8 @@ export function button(
 export function keepKeysIn(field: HTMLElement): void {
   field.addEventListener('keydown', (event) => event.stopPropagation());
 }
+
+/** Changes an element's text only when it differs, so nothing re-renders. */
+export function setText(element: HTMLElement, text: string): void {
+  if (element.textContent !== text) element.textContent = text;
+}

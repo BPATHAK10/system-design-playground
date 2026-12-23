@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { findKind } from '../src/content/components.ts';
 import { Design } from '../src/model/design.ts';
 import {
+  AVERAGE_DAY,
   computeLoad,
   describeUsers,
   requestsFrom,
@@ -138,13 +140,14 @@ test('a cache in front of replicas takes most of their reads', () => {
   assert.ok(Math.abs(requests(design, id('replica'))! - 280) < 1e-9);
 });
 
-test('a CDN answers most requests itself', () => {
+test('a CDN answers most reads itself; writes go on', () => {
   const { design, id } = board(
     { users: 'client', cdn: 'cdn', files: 'object-storage' },
     ['users>cdn', 'cdn>files'],
     usersSending(1_000),
   );
-  assert.ok(Math.abs(requests(design, id('files'))! - 50) < 1e-9);
+  // 800 reads, 95% answered: 40 go on, with all 200 writes.
+  assert.ok(Math.abs(requests(design, id('files'))! - 240) < 1e-9);
 });
 
 test('traffic that loops back is not counted twice', () => {
@@ -417,4 +420,66 @@ test('a batch job takes no live traffic, and users never wait for it', () => {
   assert.equal(report.nodes.get(id('db'))?.requests, 0);
   const batchDown = computeLoad(design, down(id('batch')));
   assert.equal(batchDown.health.get(id('users')), 'fast');
+});
+
+test('a database feeding a warehouse never makes users fail', () => {
+  const { design, id } = board(
+    {
+      users: 'client',
+      app: 'app-server',
+      db: 'nosql-database',
+      dw: 'data-warehouse',
+    },
+    ['users>app', 'app>db', 'db>dw'],
+    usersSending(300),
+  );
+  design.setCopies(id('app'), 4);
+  const load = computeLoad(design, WORST_DAY);
+  assert.ok(load.nodes.get(id('dw'))!.ratio > 1);
+  assert.notEqual(load.health.get(id('users')), 'failing');
+});
+
+test('taking down one of three copies leaves the other two working', () => {
+  const { design, id } = board(
+    { users: 'client', app: 'app-server' },
+    ['users>app'],
+    usersSending(100),
+  );
+  design.setCopies(id('app'), 3);
+  const load = computeLoad(design, {
+    ...AVERAGE_DAY,
+    down: new Set([id('app')]),
+  });
+  assert.equal(load.health.get(id('users')), 'fast');
+  // The two left share everything.
+  const capacity = 2 * findKind('app-server').capacity!;
+  assert.ok(Math.abs(load.nodes.get(id('app'))!.ratio - 100 / capacity) < 1e-9);
+});
+
+test('work already handed off is not cut down again by a second queue', () => {
+  const { design, id } = board(
+    {
+      users: 'client',
+      app: 'app-server',
+      q1: 'queue',
+      w: 'worker',
+      q2: 'queue',
+    },
+    ['users>app', 'app>q1', 'q1>w', 'w>q2'],
+    usersSending(100),
+  );
+  assert.ok(Math.abs(requests(design, id('q1'))! - 20) < 1e-9);
+  assert.ok(Math.abs(requests(design, id('q2'))! - 20) < 1e-9);
+});
+
+test('a question’s stated users are shared only among clients that send', () => {
+  const { design, id } = board(
+    { users: 'client', app: 'app-server', oncall: 'client', a: 'alerting' },
+    ['users>app', 'app>a', 'a>oncall'],
+  );
+  const load = computeLoad(design, {
+    ...AVERAGE_DAY,
+    totalUsers: usersSending(500),
+  });
+  assert.ok(Math.abs(load.nodes.get(id('app'))!.requests - 500) < 1e-9);
 });

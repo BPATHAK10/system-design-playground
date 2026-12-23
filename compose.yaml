@@ -84,14 +84,22 @@ services:
     <<: *service
     image: cloudflare/cloudflared:latest
     profiles: [tunnel]
-    command: tunnel --no-autoupdate run
-    environment:
-      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+    # The token arrives as a file, so it isn't in the container's
+    # environment for `docker inspect` to show.
+    command: tunnel --no-autoupdate run --token-file /run/secrets/tunnel_token
+    secrets: [tunnel_token]
+    # Compose can only hand a secret to a writable container; this image has
+    # no shell, runs without root and writes nothing.
+    read_only: false
     # Reaches the web server, never the API.
     networks: [front]
     depends_on:
       - web
     mem_limit: 128m
+
+secrets:
+  tunnel_token:
+    environment: TUNNEL_TOKEN
 
 networks:
   front:

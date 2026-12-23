@@ -10,13 +10,11 @@ import {
 import { board } from './board.ts';
 
 function worldOf(design: Design, travel = 0.5): TrafficWorld {
-  const down = new Set<string>();
   return {
     design,
     routes: requestRoutes(design),
-    live: requestRoutes(design, down),
+    live: requestRoutes(design),
     load: computeLoad(design, AVERAGE_DAY),
-    down,
     scenario: AVERAGE_DAY,
     travelSeconds: () => travel,
   };

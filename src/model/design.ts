@@ -36,6 +36,14 @@ export interface DesignNode {
   y: number;
 }
 
+/**
+ * Requests a second a component can take: one copy's capacity times its
+ * copies (fewer when some are down). Unlimited for kinds with no capacity.
+ */
+export function capacityOf(node: DesignNode, copies = copiesOf(node)): number {
+  return (findKind(node.kind).capacity ?? Infinity) * copies;
+}
+
 /** The copies a component stands for: at least one. */
 export function copiesOf(node: DesignNode): number {
   return node.copies ?? 1;
@@ -225,6 +233,17 @@ export class Design {
     const node = this.getNode(id);
     if (copies > 1) node.copies = copies;
     else delete node.copies;
+  }
+
+  /** What a component's cables lead to. */
+  callees(id: string): string[] {
+    return this.cables
+      .filter((cable) => cable.from.nodeId === id)
+      .map((cable) => cable.to.nodeId);
+  }
+
+  hasNode(id: string): boolean {
+    return this.nodes.some((node) => node.id === id);
   }
 
   /** What a component is called: its own label, or its kind's. */

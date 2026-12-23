@@ -150,3 +150,62 @@ test('a component taken down is named as why users fail, not as too busy', () =>
   assert.equal(failing.nodeId, db.id);
   assert.match(failing.why, /is down, and nothing takes over/);
 });
+
+test('users whose requests nothing answers are told so', () => {
+  const report = checkFlow(
+    board({ user: 'client', m: 'metrics', a: 'alerting' }, ['user>m', 'm>a']),
+  );
+  assert.equal(report.works, false);
+  assert.match(report.issues[0].title, /gets no answers/);
+});
+
+test('someone who only receives alerts, and a scheduled job, raise nothing', () => {
+  const report = checkFlow(
+    board(
+      {
+        user: 'client',
+        web: 'app-server',
+        db: 'sql-database',
+        m: 'metrics',
+        a: 'alerting',
+        oncall: 'client',
+        nightly: 'batch-processing',
+      },
+      ['user>web', 'web>db', 'web>m', 'm>a', 'a>oncall', 'nightly>db'],
+    ),
+  );
+  const titles = report.issues.map((issue) => issue.title).join(' | ');
+  assert.doesNotMatch(titles, /isn't connected|never gets traffic/);
+});
+
+test('a server standing for several copies is not flagged as a single point of failure', () => {
+  const design = board(
+    { user: 'client', web: 'app-server', db: 'sql-database' },
+    ['user>web', 'web>db'],
+  );
+  design.setCopies(design.nodes.find((n) => n.kind === 'app-server')!.id, 3);
+  const titles = checkFlow(design).issues.map((issue) => issue.title);
+  assert.ok(!titles.some((title) => /single point/.test(title)));
+});
+
+test('a primary busy with writes is never told to add a cache', () => {
+  const design = board(
+    {
+      user: 'client',
+      web: 'app-server',
+      db: 'sql-database',
+      copy: 'sql-database',
+    },
+    ['user>web', 'web>db', 'web>copy', 'db>copy'],
+    20_000_000,
+  );
+  // Plenty of servers and replicas, so the primary's writes are too much.
+  const [web, primary, replica] = design.nodes.slice(1);
+  design.setCopies(web.id, 1000);
+  design.setCopies(replica.id, 10);
+  const busy = checkFlow(design).issues.find(
+    (issue) => issue.nodeId === primary.id,
+  );
+  assert.ok(busy);
+  assert.doesNotMatch(busy.fix, /cache|replica/i);
+});

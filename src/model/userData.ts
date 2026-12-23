@@ -15,7 +15,13 @@ export type StoredItems = Record<string, StoredItem>;
 // Generous for notes and for boards full of Pencil strokes, small enough
 // that nobody fills a disk by accident.
 const MAX_KEY_LENGTH = 200;
+/** In bytes, as the server counts them: an emoji is four. */
 export const MAX_VALUE_LENGTH = 1_000_000;
+
+const encoder = new TextEncoder();
+/** How many bytes a value takes as JSON. */
+export const jsonBytes = (value: unknown) =>
+  encoder.encode(JSON.stringify(value ?? null)).length;
 
 /** Both sets of items, keeping the newer of each; a tie keeps `a`'s. */
 export function mergeItems(a: StoredItems, b: StoredItems): StoredItems {
@@ -30,7 +36,7 @@ export function mergeItems(a: StoredItems, b: StoredItems): StoredItems {
 
 /** Whether an item is small enough for the API to take. */
 export const fitsOnServer = (item: StoredItem) =>
-  JSON.stringify(item.value).length <= MAX_VALUE_LENGTH;
+  jsonBytes(item.value) <= MAX_VALUE_LENGTH;
 
 /** The items in `next` that are new or newer than in `before`. */
 export function changedSince(
@@ -64,7 +70,9 @@ export function readItems(
     if (typeof item !== 'object' || item === null) continue;
     const { value, updatedAt } = item as Partial<StoredItem>;
     if (typeof updatedAt !== 'number' || !Number.isFinite(updatedAt)) continue;
-    if (JSON.stringify(value ?? null).length > maxValueLength) continue;
+    if (maxValueLength !== Infinity && jsonBytes(value) > maxValueLength) {
+      continue;
+    }
     items[key] = { value: value ?? null, updatedAt };
   }
   return items;

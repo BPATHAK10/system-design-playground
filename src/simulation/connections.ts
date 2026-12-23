@@ -13,6 +13,9 @@ interface Rule {
   /** Component kinds or categories. */
   from: string[];
   to: string[];
+  /** Kinds that are fine after all, at that end: well-known patterns. */
+  exceptFrom?: string[];
+  exceptTo?: string[];
   problem: string;
   suggestion: string;
   flip?: boolean;
@@ -35,7 +38,10 @@ export function adviseConnection(
 ): ConnectionAdvice | undefined {
   const rule = RULES.find(
     (candidate) =>
-      matches(fromKind, candidate.from) && matches(toKind, candidate.to),
+      matches(fromKind, candidate.from) &&
+      matches(toKind, candidate.to) &&
+      !candidate.exceptFrom?.includes(fromKind) &&
+      !candidate.exceptTo?.includes(toKind),
   );
   if (!rule) return undefined;
   const { problem, suggestion, flip = false } = rule;

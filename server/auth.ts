@@ -64,7 +64,12 @@ export const normalEmail = (email: string) => email.trim().toLowerCase();
 
 /** What's wrong with an email or password for a new account, if anything. */
 export function accountProblem(email: string, password: string): string | null {
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalEmail(email))) {
+  // No control characters either: emails are printed in terminals.
+  if (
+    !/^[^\s@\x00-\x1f\x7f]+@[^\s@\x00-\x1f\x7f]+\.[^\s@\x00-\x1f\x7f]+$/.test(
+      normalEmail(email),
+    )
+  ) {
     return 'That email address doesn’t look right.';
   }
   if (password.length < 8) return 'Use a password of 8 characters or more.';

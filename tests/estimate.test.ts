@@ -117,3 +117,10 @@ test('the network line appears only when the request crosses a cable', () => {
     twoHops.working.some((line) => line.startsWith('+ 1 hop × 0.5 ms')),
   );
 });
+
+test('guesses can be written with words, a decimal comma or a trailing point', () => {
+  assert.deepEqual(
+    ['1 million', '2 thousand', '0,5', '5.', '1,000,000', '3b'].map(parseGuess),
+    [1_000_000, 2_000, 0.5, 5, 1_000_000, 3_000_000_000],
+  );
+});

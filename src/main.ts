@@ -20,6 +20,10 @@ import { UndoHistory } from './model/history.ts';
 import { tidyUp } from './model/layout.ts';
 import { boardToPng } from './board/exportImage.ts';
 import { setUpFiles } from './app/files.ts';
+import { createTrafficPanel } from './app/trafficPanel.ts';
+import { createSketchTools } from './app/sketch.ts';
+import { bottomSheet, isPhoneLayout, setMenuOpen } from './app/layout.ts';
+import { setText } from './ui/dom.ts';
 import { createFlowPanel } from './ui/flowPanel.ts';
 import { createScorePanel } from './ui/scorePanel.ts';
 import { createEstimatePanel } from './ui/estimatePanel.ts';
@@ -39,21 +43,11 @@ import {
   usersOf,
   USER_LEVELS,
   COPY_LEVELS,
-  formatRequests,
-  requestRoutes,
-  requestsFrom,
+  DATABASES,
+  readsGoElsewhere,
   type Scenario,
 } from './simulation/load.ts';
-import { computeLatency } from './simulation/latency.ts';
-import { dotsPerSecond, tripReport } from './simulation/requests.ts';
-import {
-  STEP_SECONDS,
-  TrafficRun,
-  travelSecondsFor,
-  type TrafficWorld,
-} from './board/traffic.ts';
-import { polylineLength } from './board/flow.ts';
-import { renderTrace, renderWaiting } from './ui/trafficTrace.ts';
+import { fixesFor } from './simulation/fixes.ts';
 import { renderLesson } from './ui/lesson.ts';
 import { renderLibrary } from './ui/library.ts';
 import {
@@ -79,7 +73,11 @@ import {
   type ExamState,
 } from './ui/exam.ts';
 import { gradeAttempt, type Attempt } from './simulation/exam.ts';
-import { ON_THE_BOARD, type RuleResult } from './simulation/answerKey.ts';
+import {
+  asAnswerKey,
+  ON_THE_BOARD,
+  type RuleResult,
+} from './simulation/answerKey.ts';
 import {
   bossKey,
   CASE_STUDIES,
@@ -198,14 +196,11 @@ const downButton = document.querySelector<HTMLElement>(
   '#node-toolbar [data-action="down"]',
 )!;
 const labelInput = document.querySelector<HTMLInputElement>('#label-editor')!;
-const menuToggle = document.querySelector<HTMLElement>('#menu-toggle')!;
-const menuBackdrop = document.querySelector<HTMLElement>('#menu-backdrop')!;
 const advice = createAdvice(document.querySelector<HTMLElement>('#advice')!);
 const blankBoardButton = document.querySelector<HTMLElement>('#blank-board')!;
 const tidyUpButton = document.querySelector<HTMLElement>('#tidy-up')!;
 const addGroupButton = document.querySelector<HTMLElement>('#add-group')!;
 const selectBoxButton = document.querySelector<HTMLElement>('#select-box')!;
-const sketchButton = document.querySelector<HTMLElement>('#sketch')!;
 const myDesigns = document.querySelector<HTMLDetailsElement>('#my-designs')!;
 const saveDesignForm = document.querySelector<HTMLFormElement>('#save-design')!;
 const designNameInput =
@@ -215,20 +210,11 @@ const saveDesignButton = document.querySelector<HTMLElement>(
 )!;
 const designStatus = document.querySelector<HTMLElement>('#design-status')!;
 const designList = document.querySelector<HTMLElement>('#design-list')!;
-const sketchBar = document.querySelector<HTMLElement>('#sketch-bar')!;
 const pickedBar = document.querySelector<HTMLElement>('#picked-bar')!;
 const pickedCount = document.querySelector<HTMLElement>('#picked-count')!;
 const backToNutshellButton =
   document.querySelector<HTMLElement>('#back-to-nutshell')!;
 const shortcuts = document.querySelector<HTMLDetailsElement>('#shortcuts')!;
-const trafficPanel = document.querySelector<HTMLElement>('#traffic-panel')!;
-const trafficPlay = document.querySelector<HTMLElement>('#traffic-play')!;
-const trafficStep = document.querySelector<HTMLElement>('#traffic-step')!;
-const trafficSpeed =
-  document.querySelector<HTMLSelectElement>('#traffic-speed')!;
-const trafficFollow = document.querySelector<HTMLElement>('#traffic-follow')!;
-const trafficScale = document.querySelector<HTMLElement>('#traffic-scale')!;
-const trafficTrace = document.querySelector<HTMLElement>('#traffic-trace')!;
 const nodeToolbar = document.querySelector<HTMLElement>('#node-toolbar')!;
 const groupToolbar = document.querySelector<HTMLElement>('#group-toolbar')!;
 layoutRadialMenu(nodeToolbar);
@@ -302,7 +288,6 @@ const MIN_GROUP_SIZE = 60;
 const WHEEL_ABOVE_STATUS = 30;
 // Each tap on a zoom button zooms this much.
 const ZOOM_STEP = 1.25;
-// How long a message stays; errors stay longer, so they can be read.
 // Holding still on a cable this long (touch screens) opens its label field.
 const LONG_PRESS_MS = 500;
 // Pointer travel (screen pixels) that turns a press into a drag.
@@ -313,8 +298,6 @@ const AUTOSAVE_MS = 1500;
 const PALM_MS = 500;
 // A finger is wider than a mouse pointer or a Pencil tip.
 const TOUCH_PORT_REACH = 24;
-const SKETCH_COLORS = ['#e0e0e0', '#ffb454', '#ff7a90', '#8fe3ff'];
-const SKETCH_WIDTH = 3;
 
 const design = new Design();
 const undoHistory = new UndoHistory();
@@ -340,22 +323,13 @@ const scene: Scene = {
   trafficTime: 0,
   traffic: null,
 };
-// Requests as dots, while traffic is shown. Still, for those who ask for
-// less motion, until they press play.
-const traffic = new TrafficRun();
-traffic.playing = !matchMedia('(prefers-reduced-motion: reduce)').matches;
 let lastFrame = 0;
-// What the follow panel shows, so it's only redrawn when that changes.
-let traceShowing = '';
 // Components picked together with a box, or Shift, Cmd or Ctrl-click.
 const picked = scene.picked as Set<string>;
 // Select mode: a drag on empty board draws a box (touch screens have no Shift).
 let selectMode = false;
 // Sketch mode: the Pencil (or mouse, or a finger on a screen with no Pencil)
 // draws freehand over the board; the eraser rubs strokes out.
-let sketchMode = false;
-let erasing = false;
-let sketchColor = SKETCH_COLORS[0];
 // Once a Pencil has touched the board, fingers only pan, pinch and tap, as
 // with iPadOS's "Only draw with Apple Pencil". Touches while the Pencil is
 // down, or just after, are a resting palm, and are ignored.
@@ -375,7 +349,9 @@ type BoardOwner =
   | { type: 'design'; id: string }
   | { type: 'scratch' }
   | { type: 'lesson' };
-let owner: BoardOwner = { type: 'scratch' };
+// Nothing until the first board opens, so opening the app at a lesson or a
+// design never saves the empty start over the blank board.
+let owner: BoardOwner = { type: 'lesson' };
 // What the board held when it was last saved or opened.
 let savedText = '';
 let gesture: Gesture = { type: 'idle' };
@@ -414,7 +390,12 @@ let lastResult: {
   clearedBoss: boolean;
 } | null = null;
 // What's typed into the exam's questions.
-let examTyped = new Map<string, string>();
+const EXAM_TYPED_KEY = 'exam:typed';
+let examTyped = examAnswers(
+  readItem<ExamState>('exam:current')
+    ? (readItem<Record<string, string>>(EXAM_TYPED_KEY) ?? {})
+    : {},
+);
 // Loaded once, the first time the library opens.
 let shelves: Promise<Shelf[]> | null = null;
 let lessonOpen = true;
@@ -506,111 +487,17 @@ function setSelectMode(on: boolean): void {
 }
 selectBoxButton.addEventListener('click', () => setSelectMode(!selectMode));
 
-function setSketchMode(on: boolean): void {
-  sketchMode = on;
-  sketchButton.ariaPressed = String(on);
-  sketchBar.hidden = !on;
-  if (on) {
+const sketch = createSketchTools({
+  design,
+  scene,
+  record: () => undoHistory.record(design),
+  onTurnOn: () => {
     setGroupMode(false);
     setSelectMode(false);
     scene.selection = null;
     picked.clear();
-  }
-  showSketchTools();
-}
-sketchButton.addEventListener('click', () => setSketchMode(!sketchMode));
-
-// Phones only: Select and Sketch sit in a … menu, closed once one is picked.
-const boardActions = document.querySelector<HTMLElement>('.board-actions')!;
-const moreToggle = document.querySelector<HTMLElement>('#more-toggle')!;
-function setMoreOpen(open: boolean): void {
-  boardActions.classList.toggle('more-open', open);
-  moreToggle.ariaExpanded = String(open);
-}
-moreToggle.addEventListener('click', () =>
-  setMoreOpen(!boardActions.classList.contains('more-open')),
-);
-document
-  .querySelector('#more-actions')!
-  .addEventListener('click', () => setMoreOpen(false));
-document.addEventListener('pointerdown', (event) => {
-  if (!boardActions.contains(event.target as Node)) setMoreOpen(false);
+  },
 });
-document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') setMoreOpen(false);
-});
-
-function showSketchTools(): void {
-  for (const button of sketchBar.querySelectorAll<HTMLElement>(
-    '[data-color]',
-  )) {
-    button.ariaPressed = String(
-      !erasing && button.dataset.color === sketchColor,
-    );
-  }
-  sketchBar
-    .querySelector<HTMLElement>('[data-action="erase"]')!
-    .setAttribute('aria-pressed', String(erasing));
-}
-sketchBar.addEventListener('click', (event) => {
-  const button = (event.target as Element).closest<HTMLElement>('button');
-  if (!button) return;
-  if (button.dataset.color) {
-    sketchColor = button.dataset.color;
-    erasing = false;
-  }
-  if (button.dataset.action === 'erase') erasing = !erasing;
-  if (button.dataset.action === 'clear' && design.sketches.length > 0) {
-    undoHistory.record(design);
-    design.sketches = [];
-    showToast('Sketch cleared', { undo: true });
-  }
-  if (button.dataset.action === 'done') setSketchMode(false);
-  showSketchTools();
-});
-for (const color of SKETCH_COLORS) {
-  const swatch = document.createElement('button');
-  swatch.type = 'button';
-  swatch.className = 'sketch-swatch';
-  swatch.dataset.color = color;
-  swatch.style.setProperty('--swatch', color);
-  swatch.ariaLabel = `Draw in ${color}`;
-  sketchBar.insertBefore(
-    swatch,
-    sketchBar.querySelector('[data-action="erase"]'),
-  );
-}
-
-/** A Pencil's pressure; a mouse or finger draws at half pressure. */
-function pressureOf(event: PointerEvent): number {
-  const pressure = event.pointerType === 'pen' ? event.pressure : 0.5;
-  return Math.round(Math.min(1, Math.max(0.05, pressure)) * 100) / 100;
-}
-
-const rounded = (point: Point): [number, number] => [
-  Math.round(point.x * 10) / 10,
-  Math.round(point.y * 10) / 10,
-];
-
-/** Adds a point to the line being drawn, skipping ones too close to tell. */
-function addSketchPoint(point: Point, pressure: number): void {
-  const stroke = design.sketches.at(-1);
-  if (!stroke) return;
-  const { points } = stroke;
-  const [x, y] = [points.at(-3)!, points.at(-2)!];
-  if (Math.hypot(point.x - x, point.y - y) < 1.5 / scene.camera.scale) return;
-  points.push(...rounded(point), pressure);
-}
-
-/** Rubs out every stroke under the eraser: one Undo for the whole rub. */
-function eraseAt(point: Point): void {
-  if (gesture.type !== 'erasing') return;
-  const near = design.strokesNear(point, 10 / scene.camera.scale);
-  if (near.length === 0) return;
-  if (!gesture.recorded) undoHistory.record(design);
-  gesture.recorded = true;
-  design.removeStrokes(near);
-}
 
 /** One picked component is simply the selection; several have no wheel. */
 function settlePicked(): void {
@@ -640,7 +527,7 @@ function finishBox(start: Point, end: Point, adding: boolean): void {
 /** "3 selected", with Delete, while several components are picked. */
 function syncPickedBar(): void {
   for (const id of picked) {
-    if (!design.nodes.some((node) => node.id === id)) picked.delete(id);
+    if (!design.hasNode(id)) picked.delete(id);
   }
   pickedBar.hidden = picked.size < 2;
   setText(pickedCount, `${picked.size} selected`);
@@ -691,7 +578,7 @@ const cableToolbar = createCableToolbar({
 });
 
 renderPalette(palette, (kindId) => {
-  setNutshellOpen(false);
+  closePages();
   addAtViewCenter(kindId);
 });
 fillTemplateSelect();
@@ -723,6 +610,13 @@ document.querySelector('.zoom-controls')!.addEventListener('click', (event) => {
 
 window.addEventListener('popstate', () => {
   const hash = decodeURIComponent(location.hash.slice(1));
+  // During an exam only Help and the account page open; the address
+  // goes back to the exam's board, which stays.
+  if (examNow() && !['help', 'account', boardHash().slice(1)].includes(hash)) {
+    history.replaceState(null, '', boardHash());
+    showToast(EXAM_ON, { error: true });
+    return;
+  }
   if (hash === 'nutshell') {
     setNutshellOpen(true);
     nutshellReturnRow?.scrollIntoView({ block: 'center' });
@@ -731,11 +625,12 @@ window.addEventListener('popstate', () => {
     return;
   }
   setNutshellOpen(false);
-  if (examNow() && ['map', 'library'].includes(hash)) return;
   if (hash === 'map') return setMapOpen(true);
   if (hash === 'library') return setLibraryOpen(true);
   if (hash === 'help') return setHelpOpen(true);
   if (hash === 'account') return setAccountOpen(true);
+  // Anything else is a board: it shows, with no page over it.
+  closePages();
   // Questions and designs keep their own boards.
   if (hash.startsWith('design:')) {
     const id = hash.slice('design:'.length);
@@ -809,6 +704,16 @@ function leaveBoard(): boolean {
 function takeBoard(next: BoardOwner): void {
   owner = next;
   savedText = boardText(toTemplate(design));
+  // What was selected, picked or explained belonged to the board before.
+  scene.selection = null;
+  scene.openWheel = null;
+  picked.clear();
+  drawerRequest = null;
+  usersPickerFor = null;
+  copiesPickerFor = null;
+  setGroupMode(false);
+  setSelectMode(false);
+  sketch.set(false);
   if (owner.type === 'design') templateSelect.value = `design:${owner.id}`;
   showDesigns();
 }
@@ -889,9 +794,9 @@ function openDesign(id: string): void {
   // The design has content of its own: an Undo mustn't replace it with the
   // board before, which is saved where it belongs anyway.
   undoHistory.clear();
+  currentReading = null;
   currentTemplate = null;
   currentSection = null;
-  scene.selection = null;
   loadBoard(kept.board);
   takeBoard({ type: 'design', id });
   presentBoard(`#design:${id}`);
@@ -937,7 +842,7 @@ function showDesigns(): void {
     openId,
     now: Date.now(),
     onOpen: (id) => {
-      setNutshellOpen(false);
+      closePages();
       openDesign(id);
     },
     onDelete: deleteDesign,
@@ -1005,6 +910,9 @@ async function openQuestionById(id: string): Promise<void> {
 /** The blank board, as you left it. */
 function openScratch({ quiet = false } = {}): void {
   const saved = readItem<SavedBoard>(SCRATCH_KEY);
+  // Its own content: an Undo mustn't bring the board before over it.
+  undoHistory.clear();
+  currentReading = null;
   currentTemplate = null;
   currentSection = null;
   templateSelect.value = '';
@@ -1019,46 +927,6 @@ function openScratch({ quiet = false } = {}): void {
 
 const isLessonBoard = (id: string) =>
   SECTIONS.some(({ templates }) => templates.some((t) => t.id === id));
-
-// The sidebar's width, kept on this device: drag its edge, or use the
-// arrow keys on it; a double-click puts it back.
-const SIDEBAR_WIDTH_KEY = 'sdp:sidebar-width';
-const SIDEBAR_WIDTHS = { min: 220, max: 480, normal: 280 };
-const sidebarResizer = document.querySelector<HTMLElement>('#sidebar-resizer')!;
-
-function setSidebarWidth(width: number, remember = true): void {
-  const { min, max } = SIDEBAR_WIDTHS;
-  const clamped = Math.round(Math.min(max, Math.max(min, width)));
-  document.documentElement.style.setProperty('--sidebar-width', `${clamped}px`);
-  sidebarResizer.ariaValueNow = String(clamped);
-  if (remember) localStorage.setItem(SIDEBAR_WIDTH_KEY, String(clamped));
-}
-setSidebarWidth(
-  Number(localStorage.getItem(SIDEBAR_WIDTH_KEY)) || SIDEBAR_WIDTHS.normal,
-  false,
-);
-sidebarResizer.addEventListener('pointerdown', (event) => {
-  sidebarResizer.setPointerCapture(event.pointerId);
-  sidebarResizer.classList.add('resizing');
-});
-sidebarResizer.addEventListener('pointermove', (event) => {
-  if (!sidebarResizer.hasPointerCapture(event.pointerId)) return;
-  setSidebarWidth(event.clientX);
-});
-sidebarResizer.addEventListener('pointerup', () =>
-  sidebarResizer.classList.remove('resizing'),
-);
-sidebarResizer.addEventListener('dblclick', () =>
-  setSidebarWidth(SIDEBAR_WIDTHS.normal),
-);
-sidebarResizer.addEventListener('keydown', (event) => {
-  const step =
-    event.key === 'ArrowRight' ? 16 : event.key === 'ArrowLeft' ? -16 : 0;
-  if (!step) return;
-  event.preventDefault();
-  event.stopPropagation();
-  setSidebarWidth(Number(sidebarResizer.ariaValueNow) + step);
-});
 
 function fillTemplateSelect(): void {
   templateSelect.append(new Option('Blank board', ''));
@@ -1078,6 +946,9 @@ function fillTemplateSelect(): void {
  * lesson would be confusing.
  */
 function openTemplate(id: string): void {
+  // On a question, Blank board clears the question's own board: the
+  // question stays, and so does where its work is saved.
+  if (id === '' && owner.type === 'question') return clearBoard();
   if (!leaveBoard()) return;
   setGroupMode(false);
   currentSection =
@@ -1088,9 +959,9 @@ function openTemplate(id: string): void {
     currentSection?.templates.find((template) => template.id === id) ?? null;
   templateSelect.value = currentTemplate?.id ?? '';
   scene.selection = null;
+  // A lesson board brings its own lesson; the blank board has none.
+  currentReading = null;
   if (currentTemplate) {
-    // A lesson board brings its own lesson; Blank board keeps a reading.
-    currentReading = null;
     undoHistory.clear();
     loadTemplate(design, currentTemplate);
   } else {
@@ -1102,6 +973,20 @@ function openTemplate(id: string): void {
   }
   takeBoard(currentTemplate ? { type: 'lesson' } : { type: 'scratch' });
   presentBoard(currentTemplate ? `#${id}` : '#');
+}
+
+/** Empties the board where it is, one Undo away. */
+function clearBoard(): void {
+  if (
+    design.nodes.length + design.groups.length + design.sketches.length ===
+    0
+  ) {
+    return;
+  }
+  undoHistory.record(design);
+  design.clear();
+  scene.selection = null;
+  showToast('Board cleared', { undo: true });
 }
 
 /** Lets the cables settle, then shows the board's lesson and fits it in view. */
@@ -1285,25 +1170,26 @@ function fitToDesign(): void {
 }
 
 templateSelect.addEventListener('change', () => {
-  setNutshellOpen(false);
+  closePages();
   const value = templateSelect.value;
   if (value.startsWith('design:')) openDesign(value.slice('design:'.length));
   else openTemplate(value);
   templateSelect.blur();
 });
 
-/** On phones the sidebar slides in over the board. */
-function setMenuOpen(open: boolean): void {
-  document.body.classList.toggle('menu-open', open);
-  menuToggle.ariaExpanded = String(open);
-}
-menuToggle.addEventListener('click', () =>
-  setMenuOpen(!document.body.classList.contains('menu-open')),
-);
-menuBackdrop.addEventListener('click', () => setMenuOpen(false));
-
 /** The Nutshell page covers the board; its address is #nutshell. */
+/** Closes every page over the board, to show the board itself. */
+function closePages(): void {
+  setNutshellOpen(false);
+  setMapOpen(false);
+  setLibraryOpen(false);
+  setHelpOpen(false);
+  setAccountOpen(false);
+  setReaderOpen(false);
+}
+
 function setNutshellOpen(open: boolean): void {
+  if (open) setMapOpen(false);
   if (open) setLibraryOpen(false);
   if (open) setReaderOpen(false);
   if (open) setHelpOpen(false);
@@ -1480,9 +1366,13 @@ function setMapOpen(open: boolean): void {
     setHelpOpen(false);
     setAccountOpen(false);
   }
+  const wasOpen = !map.hidden;
   map.hidden = !open;
   mapOpenButton.ariaPressed = String(open);
   setMenuOpen(false);
+  // Its own address, so a reload or Back lands on it again.
+  if (open) history.replaceState(null, '', '#map');
+  else if (wasOpen) history.replaceState(null, '', boardHash());
   if (open) {
     map.scrollTop = 0;
     void showMap();
@@ -1573,9 +1463,12 @@ function setLibraryOpen(open: boolean, { keepPlace = false } = {}): void {
   if (open) setReaderOpen(false);
   if (open) setHelpOpen(false);
   if (open) setAccountOpen(false);
+  const wasOpen = !library.hidden;
   library.hidden = !open;
   libraryOpenButton.ariaPressed = String(open);
   setMenuOpen(false);
+  if (open) history.replaceState(null, '', '#library');
+  else if (wasOpen) history.replaceState(null, '', boardHash());
   if (!open) return;
   const place = keepPlace ? library.scrollTop : 0;
   shelves ??= loadLibrary(import.meta.env.BASE_URL, fetchJson);
@@ -1620,10 +1513,10 @@ function closeReader(): void {
 readerCloseButton.addEventListener('click', closeReader);
 
 function showInReader(reading: Reading, url: string, from: ReaderOrigin) {
+  setLibraryOpen(false);
+  setMapOpen(false);
+  setNutshellOpen(false);
   readerOrigin = from;
-  library.hidden = true;
-  map.hidden = true;
-  nutshell.hidden = true;
   renderReading(readerContent, reading, url, closeReader, {
     backLabel:
       from === 'library' ? '← Library' : from === 'map' ? '← Map' : '← Board',
@@ -1632,10 +1525,6 @@ function showInReader(reading: Reading, url: string, from: ReaderOrigin) {
   setReaderOpen(true);
 }
 
-/**
- * Opens a reading full page. A question opens in the drawer instead,
- * beside an empty board to answer it on.
- */
 // Counts what's been asked to open, so a slow fetch that comes back after
 // something else was opened doesn't replace it.
 let opening = 0;
@@ -1648,6 +1537,10 @@ function examElsewhere(questionId: string): boolean {
   return true;
 }
 
+/**
+ * Opens a reading full page. A question opens in the drawer instead,
+ * beside an empty board to answer it on.
+ */
 async function openReading(
   item: { url: string; title: string; kind?: Reading['kind'] },
   from: ReaderOrigin = null,
@@ -1656,9 +1549,9 @@ async function openReading(
   // Only questions have answer keys.
   const [reading, key] = await Promise.all([
     fetchJson(item.url) as Promise<Reading | null>,
-    (item.kind === 'reading'
+    item.kind === 'reading'
       ? null
-      : fetchJson(keyUrl(item.url))) as Promise<AnswerKey | null>,
+      : fetchJson(keyUrl(item.url)).then(asAnswerKey),
   ]);
   if (ticket !== opening) return;
   if (!reading) {
@@ -1747,14 +1640,36 @@ function savePractice(
 /** The exam under way, kept with your data so a reload carries on. */
 const examNow = () => readItem<ExamState>('exam:current');
 
+/**
+ * What's typed in an exam, saved with your data as it's typed: a reload
+ * mid-exam keeps it, and so does the submit that time running out makes.
+ */
+function examAnswers(saved: Record<string, string> = {}): Map<string, string> {
+  const answers = new Map(Object.entries(saved));
+  const set = answers.set.bind(answers);
+  answers.set = (key, value) => {
+    set(key, value);
+    writeItem(EXAM_TYPED_KEY, Object.fromEntries(answers));
+    return answers;
+  };
+  return answers;
+}
+
 const examBar = createExamBar(
   document.querySelector<HTMLElement>('#exam-bar')!,
   {
     submit: () => void submitExam(),
     quit: () => {
+      const exam = examNow();
       writeItem('exam:current', null);
+      const kept = exam
+        ? examBoardToQuestion(exam.readingId, exam.title)
+        : null;
       applyExamMode();
-      showToast('Exam ended without a grade.');
+      showToast(
+        'Exam ended without a grade.' +
+          (kept ? ` Your practice board is in My designs as “${kept}”.` : ''),
+      );
     },
   },
 );
@@ -1791,7 +1706,8 @@ function startExam(minutes: number): void {
     startedAt: now,
     endsAt: now + minutes * 60_000,
   } satisfies ExamState);
-  examTyped = new Map();
+  writeItem(EXAM_TYPED_KEY, null);
+  examTyped = examAnswers();
   lastResult = null;
   applyExamMode();
 }
@@ -1863,7 +1779,22 @@ async function gradeExam(): Promise<void> {
   }
   // Submitted or ended elsewhere meanwhile.
   if (!examNow()) return;
-  if (currentReading?.type !== 'reading' || !currentReading.key) return;
+  if (
+    currentReading?.type !== 'reading' ||
+    currentReading.reading.id !== exam.readingId ||
+    !currentReading.key
+  ) {
+    // The question couldn't be loaded to grade it: the exam ends anyway,
+    // rather than leave the board locked, and the work is kept.
+    writeItem('exam:current', null);
+    examBoardToQuestion(exam.readingId, exam.title);
+    applyExamMode();
+    showToast(
+      "Couldn't load the question to grade this exam, so it ended without a grade. Your board is kept.",
+      { error: true },
+    );
+    return;
+  }
   const { reading, key } = currentReading;
   const report = computeScore(design);
   writeItem('exam:current', null);
@@ -1911,7 +1842,7 @@ async function gradeExam(): Promise<void> {
 /** Picks a component and opens its wheel; on a phone, shows the board. */
 function showNode(id: string): void {
   // A result can point at something deleted since.
-  if (!design.nodes.some((node) => node.id === id)) return;
+  if (!design.hasNode(id)) return;
   scene.selection = { type: 'node', id };
   scene.openWheel = `node:${id}`;
   if (isPhoneLayout()) setLessonOpen(false);
@@ -1928,8 +1859,7 @@ async function openCard(card: LinkCard, source: LinkSource) {
   for (const id of card.keys ?? []) {
     for (const shelf of loaded) {
       const item = shelf.items.find((candidate) => candidate.id === id);
-      const key =
-        item && ((await fetchJson(keyUrl(item.url))) as AnswerKey | null);
+      const key = item && asAnswerKey(await fetchJson(keyUrl(item.url)));
       if (key) keys.push({ source: shelf.name, key });
     }
   }
@@ -1974,9 +1904,15 @@ function putAnswerOnBoard({ key }: KeyedAnswer): void {
   const yours = design.nodes.length > 0 ? computeScore(design) : null;
   if (yours) scorePanel.keep('a', design, yours, 'your board');
   // Your own board is kept as a design, since the answer saves over it.
+  const title =
+    currentReading?.type === 'reading'
+      ? currentReading.reading.title
+      : currentReading?.type === 'card'
+        ? currentReading.card.title
+        : null;
   const kept =
-    design.nodes.length > 0 && currentReading?.type === 'reading'
-      ? keepAsDesign(`${currentReading.reading.title}: my board`)
+    design.nodes.length > 0 && title
+      ? keepAsDesign(`${title}: my board`)
       : null;
   undoHistory.record(design);
   setGroupMode(false);
@@ -2056,7 +1992,7 @@ function showLessonFor(): void {
 }
 
 blankBoardButton.addEventListener('click', () => {
-  setNutshellOpen(false);
+  closePages();
   openTemplate('');
 });
 
@@ -2074,7 +2010,7 @@ function nodeToExplain() {
   if (selection?.type !== 'node' || drawerRequest?.nodeId !== selection.id) {
     return null;
   }
-  return design.getNode(selection.id);
+  return design.nodes.find((node) => node.id === selection.id) ?? null;
 }
 
 /**
@@ -2100,7 +2036,15 @@ function renderFix(nodeId: string): void {
   const actions = {
     addCopy: () => {
       undoHistory.record(design);
-      design.copyWithConnections(nodeId);
+      // Fed by a database, a separate copy would get every change too:
+      // copies of the one part share them instead.
+      const fedByData = design.cables.some(
+        (cable) =>
+          cable.to.nodeId === nodeId &&
+          DATABASES.has(design.getNode(cable.from.nodeId).kind),
+      );
+      if (fedByData) design.setCopies(nodeId, copiesOf(node) + 1);
+      else design.copyWithConnections(nodeId);
     },
     boardName: (id: string) => {
       for (const { itemName, templates } of SECTIONS) {
@@ -2133,6 +2077,7 @@ function renderFix(nodeId: string): void {
       node,
       scene.load?.nodes.get(nodeId),
       actions,
+      fixesFor(node.kind, { readsElsewhere: readsGoElsewhere(design, nodeId) }),
     );
   }
 }
@@ -2371,16 +2316,12 @@ function syncStatusChip(): void {
   statusChip.style.top = `${y}px`;
 }
 
-function setText(element: HTMLElement, text: string): void {
-  if (element.textContent !== text) element.textContent = text;
-}
-
 /** Shows the picker above its client while that client stays selected. */
 function syncUsersPicker(): void {
   const selection = scene.selection;
   const stillSelected =
     selection?.type === 'node' && selection.id === usersPickerFor;
-  if (!stillSelected || !design.nodes.some((n) => n.id === usersPickerFor)) {
+  if (!stillSelected || !usersPickerFor || !design.hasNode(usersPickerFor)) {
     usersPickerFor = null;
   }
   usersPicker.hidden = usersPickerFor === null;
@@ -2426,7 +2367,7 @@ function syncCopiesPicker(): void {
   const selection = scene.selection;
   const stillSelected =
     selection?.type === 'node' && selection.id === copiesPickerFor;
-  if (!stillSelected || !design.nodes.some((n) => n.id === copiesPickerFor)) {
+  if (!stillSelected || !copiesPickerFor || !design.hasNode(copiesPickerFor)) {
     copiesPickerFor = null;
   }
   copiesPicker.hidden = copiesPickerFor === null;
@@ -2462,17 +2403,6 @@ function visibleBoardSize(): { width: number; height: number } {
   return bottomSheet.matches
     ? { width, height: height - drawer.offsetHeight - DRAWER_GAP }
     : { width: width - DRAWER_SPACE, height };
-}
-
-// Phones get the bottom sheet and tap-for-info. Tablets share the menu
-// button, and the bottom sheet when held upright.
-const phoneScreen = matchMedia('(max-width: 720px)');
-const bottomSheet = matchMedia(
-  '(max-width: 720px), (max-width: 1180px) and (orientation: portrait)',
-);
-
-function isPhoneLayout(): boolean {
-  return phoneScreen.matches;
 }
 
 function boardSize() {
@@ -2552,19 +2482,15 @@ canvas.addEventListener('pointerdown', (event) => {
 
   // With a Pencil about, a finger selects what it taps but only ever pans.
   const fingerOnly = isTouch && penSeen;
-  if (sketchMode && !fingerOnly) {
+  if (sketch.on && !fingerOnly) {
     scene.selection = null;
     picked.clear();
-    if (erasing) {
-      gesture = { type: 'erasing', recorded: false };
-      eraseAt(pointer);
+    if (sketch.erasing) {
+      const rub = { type: 'erasing' as const, recorded: false };
+      gesture = rub;
+      sketch.erase(pointer, rub);
     } else {
-      undoHistory.record(design);
-      design.sketches.push({
-        points: [...rounded(pointer), pressureOf(event)],
-        color: sketchColor,
-        width: SKETCH_WIDTH,
-      });
+      sketch.beginStroke(pointer, event);
       gesture = { type: 'sketching' };
     }
     return;
@@ -2767,8 +2693,8 @@ canvas.addEventListener('pointermove', (event) => {
     const events = event.getCoalescedEvents?.() ?? [];
     for (const each of events.length > 0 ? events : [event]) {
       const point = toWorld(each);
-      if (gesture.type === 'erasing') eraseAt(point);
-      else addSketchPoint(point, pressureOf(each));
+      if (gesture.type === 'erasing') sketch.erase(point, gesture);
+      else sketch.extendStroke(point, each);
     }
     pointer = toWorld(event);
     return;
@@ -3056,6 +2982,9 @@ canvas.addEventListener('pointercancel', (event) => {
   activePointers.delete(event.pointerId);
   if (gesture.type === 'pinching') return liftPinchFinger();
   cancelLongPress();
+  // The system took the touch (an iPad gesture): a cable pulled out goes
+  // back where it was, rather than being deleted.
+  if (scene.draft?.unplugged) undoHistory.undo(design);
   scene.draft = null;
   scene.groupDraft = null;
   scene.marquee = null;
@@ -3159,7 +3088,7 @@ window.addEventListener('keydown', (event) => {
     shortcuts.open = false;
     setGroupMode(false);
     setSelectMode(false);
-    setSketchMode(false);
+    sketch.set(false);
     picked.clear();
     scene.marquee = null;
     scene.draft = null;
@@ -3228,7 +3157,7 @@ function forgetMissingSelection(): void {
   if (!selection) return;
   const stillThere =
     selection.type === 'node'
-      ? design.nodes.some((node) => node.id === selection.id)
+      ? design.hasNode(selection.id)
       : selection.type === 'group'
         ? Number(selection.id) < design.groups.length
         : design.cables.some((cable) => cable.id === selection.id);
@@ -3276,7 +3205,7 @@ function scenario(): Scenario {
   const day = worstToggle.checked ? WORST_DAY : AVERAGE_DAY;
   // Forget components that are gone (deleted, or undone away).
   for (const id of down) {
-    if (!design.nodes.some((node) => node.id === id)) down.delete(id);
+    if (!design.hasNode(id)) down.delete(id);
   }
   const spike = spikeToggle.checked ? SPIKE_TIMES : 1;
   return { ...day, peak: day.peak * spike, down };
@@ -3296,120 +3225,7 @@ function syncCableToolbar(): void {
   cableToolbar.show(cableId, pressOnScreen());
 }
 
-/** What the dots need: the routes, the load and how long each cable takes. */
-function trafficWorld(load: NonNullable<typeof scene.load>): TrafficWorld {
-  return {
-    design,
-    routes: requestRoutes(design),
-    live: requestRoutes(design, down),
-    load,
-    down,
-    scenario: scenario(),
-    travelSeconds: (from, to) => {
-      const cable = design.cables.find(
-        (c) =>
-          (c.from.nodeId === from && c.to.nodeId === to) ||
-          (c.from.nodeId === to && c.to.nodeId === from),
-      );
-      return travelSecondsFor(cable ? polylineLength(cable.rope.points) : 200);
-    },
-  };
-}
-
-/** Moves the dots on, and keeps the play, scale and follow panel current. */
-function syncTraffic(seconds: number): void {
-  const clients = design.nodes.filter((node) => node.kind === 'client');
-  trafficPanel.hidden = scene.load === null || design.nodes.length === 0;
-  if (!scene.load || clients.length === 0) {
-    scene.traffic = null;
-    if (traffic.count > 0 || traffic.followed) traffic.clear();
-    return;
-  }
-  const world = trafficWorld(scene.load);
-  traffic.tick(seconds, world);
-  if (traffic.playing) scene.trafficTime += seconds * traffic.speed;
-  scene.traffic = traffic.dots(world);
-
-  const busiest = Math.max(
-    ...clients.map((c) => requestsFrom(c, world.scenario)),
-  );
-  const perDot = busiest / dotsPerSecond(busiest);
-  setText(
-    trafficScale,
-    perDot < 1
-      ? 'Light traffic: dots come more often than requests really do.'
-      : perDot < 1.5
-        ? 'Each dot is about one request.'
-        : `Each dot stands for about ${formatRequests(perDot)} requests.`,
-  );
-  syncTrace(world);
-}
-
-function syncTrace(world: TrafficWorld): void {
-  const followed = traffic.followed;
-  const key = !followed ? '' : `${followed.trip.from}:${followed.ended}`;
-  const following = key !== '' || traceShowing === 'asked';
-  trafficTrace.hidden = !following;
-  trafficFollow.ariaPressed = String(following);
-  if (key === traceShowing || (!followed && traceShowing === 'asked')) return;
-  traceShowing = key;
-  if (!followed) return;
-  const nameOf = (id: string) => {
-    const node = design.nodes.find((candidate) => candidate.id === id);
-    return node ? (node.label ?? findKind(node.kind).label) : 'a removed part';
-  };
-  if (!followed.ended) {
-    renderWaiting(trafficTrace, nameOf(followed.trip.from), stopFollowing);
-    return;
-  }
-  const latency = computeLatency(design, world.load, world.scenario).get(
-    followed.trip.from,
-  );
-  renderTrace(trafficTrace, {
-    trip: followed.trip,
-    report: tripReport(world, followed.trip),
-    nameOf,
-    p50Ms: latency?.p50Ms ?? null,
-    p99Ms: latency?.p99Ms ?? null,
-    onAnother: followOne,
-    onStop: stopFollowing,
-  });
-}
-
-function followOne(): void {
-  traffic.follow();
-  traceShowing = 'asked';
-  trafficTrace.hidden = false;
-  renderWaiting(trafficTrace, 'the busiest users', stopFollowing);
-}
-
-function stopFollowing(): void {
-  traffic.stopFollowing();
-  traceShowing = '';
-  trafficTrace.hidden = true;
-}
-
-function showPlaying(): void {
-  setText(trafficPlay, traffic.playing ? '⏸' : '▶');
-  trafficPlay.ariaLabel = traffic.playing ? 'Pause' : 'Play';
-  trafficStep.toggleAttribute('disabled', traffic.playing);
-}
-trafficPlay.addEventListener('click', () => {
-  traffic.playing = !traffic.playing;
-  showPlaying();
-});
-trafficStep.addEventListener('click', () => {
-  if (!scene.load) return;
-  traffic.step(trafficWorld(scene.load));
-  scene.trafficTime += STEP_SECONDS;
-});
-trafficSpeed.addEventListener('change', () => {
-  traffic.speed = Number(trafficSpeed.value);
-});
-trafficFollow.addEventListener('click', () =>
-  traffic.followed || traceShowing === 'asked' ? stopFollowing() : followOne(),
-);
-showPlaying();
+const trafficPanel = createTrafficPanel({ design, scene, down, scenario });
 
 function frame(now: number): void {
   scene.time = now / 1000;
@@ -3427,7 +3243,7 @@ function frame(now: number): void {
   legendWorst.hidden = !worstToggle.checked;
   legendSpike.hidden = !spikeToggle.checked;
   // The dots and the legend explain what traffic looks like.
-  syncTraffic(seconds);
+  trafficPanel.sync(seconds);
   forgetInfoOnceDeselected();
   syncFlowPanel();
   syncDrawer();
@@ -3491,6 +3307,8 @@ function takeSyncedBoard(): void {
   if (!kept || boardText(kept.board) === savedText) return;
   loadBoard(kept.board);
   savedText = boardText(toTemplate(design));
+  // An Undo would bring back the board from before, over the other device's.
+  undoHistory.clear();
 }
 
 watch((arrived) => {

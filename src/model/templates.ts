@@ -8,6 +8,7 @@ import {
   type Stroke,
 } from './design.ts';
 
+const MAX_USERS = 10_000_000_000;
 export interface Lesson {
   problem: string;
   why: string[];
@@ -61,9 +62,13 @@ export function validateTemplate(template: Template): string[] {
     if (copies !== undefined && !(Number.isInteger(copies) && copies >= 1)) {
       problems.push(`Node "${node.id}" needs a whole number of copies`);
     }
-    // No users, or fewer than none, leaves traffic meaningless (0 ÷ 0).
-    if (node.users !== undefined && !(node.users > 0)) {
-      problems.push(`Node "${node.id}" needs more than 0 users`);
+    // No users, or fewer than none, leaves traffic meaningless (0 ÷ 0);
+    // more than everyone on Earth overflows the arithmetic.
+    if (
+      node.users !== undefined &&
+      !(node.users > 0 && node.users <= MAX_USERS)
+    ) {
+      problems.push(`Node "${node.id}" needs between 1 and 10 billion users`);
     }
   }
 

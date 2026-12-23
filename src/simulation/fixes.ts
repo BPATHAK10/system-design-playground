@@ -11,11 +11,19 @@ export interface Fix {
   action?: 'add-copy';
   /** A template or foundation id. */
   board?: string;
+  /** Only takes reads off it, so it can't help with writes. */
+  readsOnly?: boolean;
 }
 
 const FIXES = fixes as Record<string, Fix[]>;
 
-/** What to try for a busy component of this kind, best first. */
-export function fixesFor(kind: string): Fix[] {
-  return FIXES[kind] ?? [];
+/**
+ * What to try for a busy component of this kind, best first. When its reads
+ * already go elsewhere (a primary with replicas), it's busy with writes, and
+ * fixes that only take reads off it are left out.
+ */
+export function fixesFor(kind: string, { readsElsewhere = false } = {}): Fix[] {
+  return (FIXES[kind] ?? []).filter(
+    (fix) => !(readsElsewhere && fix.readsOnly),
+  );
 }

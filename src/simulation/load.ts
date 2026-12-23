@@ -1,5 +1,10 @@
 import { findKind } from '../content/components.ts';
-import { copiesOf, type Design, type DesignNode } from '../model/design.ts';
+import {
+  capacityOf,
+  copiesOf,
+  type Design,
+  type DesignNode,
+} from '../model/design.ts';
 
 /**
  * The daily users a client can be set to (people who use it on a given day,
@@ -133,6 +138,46 @@ export function usersOf(node: DesignNode): number {
   return node.users ?? DEFAULT_USERS;
 }
 
+/**
+ * Parts that answer a request themselves: servers, functions, data and
+ * outside services. Load balancers, gateways, DNS, CDNs, queues and
+ * monitoring only pass requests on, hold them, or watch.
+ */
+export function answersRequests(kind: string): boolean {
+  if (kind === 'external-service') return true;
+  const { category } = findKind(kind);
+  return (
+    (category === 'compute' && !SCHEDULED.has(kind)) || category === 'data'
+  );
+}
+
+/** Whether a client's requests reach anything that answers them. */
+export function isAnswered(design: Design, clientId: string): boolean {
+  const { forward } = requestRoutes(design);
+  return [...reachable(clientId, forward)].some((id) =>
+    answersRequests(design.getNode(id).kind),
+  );
+}
+
+/**
+ * Whether a database's reads go to its replicas: something that calls it
+ * also calls a copy it sends its changes to. Then it only takes writes.
+ */
+export function readsGoElsewhere(design: Design, id: string): boolean {
+  const kind = design.getNode(id).kind;
+  const cable = (from: string, to: string) =>
+    design.cables.some((c) => c.from.nodeId === from && c.to.nodeId === to);
+  const replicas = design.nodes.filter(
+    (node) => node.kind === kind && node.id !== id && cable(id, node.id),
+  );
+  const callers = design.cables
+    .filter((c) => c.to.nodeId === id)
+    .map((c) => c.from.nodeId);
+  return callers.some((caller) =>
+    replicas.some((replica) => cable(caller, replica.id)),
+  );
+}
+
 /** Daily users of all a design's clients together. */
 export function dailyUsers(design: Design): number {
   return design.nodes
@@ -182,13 +227,25 @@ export function computeLoad(
     design,
     scenario.down,
   );
-  const allUsers = clients.reduce((sum, client) => sum + usersOf(client), 0);
-  const scale = scenario.totalUsers ? scenario.totalUsers / allUsers : 1;
+  // A question's stated users are shared among the clients that send:
+  // one that only receives (an on-call engineer) adds none.
+  const senders = clients.filter((client) => forward(client.id).length > 0);
+  const allUsers = senders.reduce((sum, client) => sum + usersOf(client), 0);
+  const scale =
+    scenario.totalUsers && allUsers > 0 ? scenario.totalUsers / allUsers : 1;
   const arriving = new Map<string, number>();
   // Requests that are all writes: what a primary gets when reads go elsewhere.
   const arrivingWrites = new Map<string, number>();
+  // Requests that are already all actions (handed to a queue, or a
+  // database's changes): nothing more of them is "only looking".
+  const arrivingActions = new Map<string, number>();
   for (const id of order) {
     const node = design.getNode(id);
+    const arrived = arriving.get(id) ?? 0;
+    const actionsOnly =
+      MESSAGING.has(node.kind) ||
+      DATABASES.has(node.kind) ||
+      (arrived > 0 && (arrivingActions.get(id) ?? 0) >= arrived * (1 - 1e-9));
     const sent =
       node.kind === 'client'
         ? requestsFrom(node, scenario) * scale
@@ -198,9 +255,12 @@ export function computeLoad(
             arrivingWrites.get(id) ?? 0,
           );
     const targets = forward(id);
-    const shares = share(design, node, sent, targets, scenario);
+    const shares = share(design, node, sent, targets, scenario, actionsOnly);
     for (const [to, { requests, writesOnly }] of shares) {
       arriving.set(to, (arriving.get(to) ?? 0) + requests);
+      if (actionsOnly) {
+        arrivingActions.set(to, (arrivingActions.get(to) ?? 0) + requests);
+      }
       if (writesOnly) {
         arrivingWrites.set(to, (arrivingWrites.get(to) ?? 0) + requests);
       }
@@ -210,9 +270,10 @@ export function computeLoad(
   const nodes = new Map<string, NodeLoad>();
   for (const [id, requests] of arriving) {
     const node = design.getNode(id);
-    // Copies share the requests: each takes its part of the total.
-    const capacity =
-      (findKind(node.kind).capacity ?? Infinity) * copiesOf(node);
+    // Copies share the requests: each takes its part of the total. One
+    // taken down leaves the rest.
+    const working = copiesOf(node) - (scenario.down?.has(id) ? 1 : 0);
+    const capacity = capacityOf(node, working);
     nodes.set(id, { requests, ratio: requests / capacity });
   }
 
@@ -230,12 +291,20 @@ export function computeLoad(
     }
     const reached = reachable(client.id, forward);
     if (reached.size === 0) continue;
-    // Users wait for everything up to a queue, stream or pub/sub; what is
-    // behind it happens later, so when it falls behind, results are late
-    // but users still get their answers.
-    const waitedOn = reachable(client.id, (id) =>
-      MESSAGING.has(design.getNode(id).kind) ? [] : forward(id),
-    );
+    // Users wait for everything up to a queue, stream or pub/sub, and a
+    // database's answer, not what it copies its changes to; monitoring is
+    // sent in the background. What's behind those happens later: when it
+    // falls behind, results are late but users still get their answers.
+    const waitedOn = reachable(client.id, (id) => {
+      const { kind } = design.getNode(id);
+      if (MESSAGING.has(kind) || DATABASES.has(kind)) return [];
+      return forward(id).filter(
+        (to) => !offTheRequestPath(design.getNode(to).kind),
+      );
+    });
+    // Only monitoring or the like: nothing users wait on, so no answer
+    // to be fast or slow about.
+    if (waitedOn.size === 0) continue;
     const background = [...reached].filter((id) => !waitedOn.has(id));
     const weakest = busiest([...waitedOn]);
     const worst = ratioOf(weakest);
@@ -273,6 +342,8 @@ export interface RequestRoutes {
   failed: Map<string, string>;
   /** Queues, streams and pub/subs whose workers are all down, and why. */
   stalled: Map<string, string>;
+  /** Components that answer nothing: taken down with no copy left. */
+  down: ReadonlySet<string>;
 }
 
 const NOTHING_DOWN: ReadonlySet<string> = new Set();
@@ -285,9 +356,10 @@ const NOTHING_DOWN: ReadonlySet<string> = new Set();
  */
 export function requestRoutes(
   design: Design,
-  down: ReadonlySet<string> = NOTHING_DOWN,
+  taken: ReadonlySet<string> = NOTHING_DOWN,
 ): RequestRoutes {
   const kindOf = (id: string) => design.getNode(id).kind;
+  const down = outOfAction(design, taken);
   const callees = new Map<string, string[]>();
   for (const { from, to } of design.cables) {
     // Clients only send; traffic arriving at one (a reply, an alert) ends.
@@ -321,7 +393,23 @@ export function requestRoutes(
   const { order, loops } = forwardOrder(clients, live);
   const forward = (from: string) =>
     (live.get(from) ?? []).filter((to) => !loops.has(`${from}>${to}`));
-  return { clients, order, forward, failed, stalled };
+  return { clients, order, forward, failed, stalled, down };
+}
+
+/**
+ * Of the components taken down, those with nothing left working: taking
+ * down one standing for several copies takes down one copy, and the rest
+ * carry on (with less capacity).
+ */
+export function outOfAction(
+  design: Design,
+  taken: ReadonlySet<string>,
+): ReadonlySet<string> {
+  return new Set(
+    [...taken].filter(
+      (id) => design.hasNode(id) && copiesOf(design.getNode(id)) <= 1,
+    ),
+  );
 }
 
 /**
@@ -391,7 +479,7 @@ function failures(
 /** What a component sends on, given what arrives (and how much is writes). */
 function passedOn(kind: string, arriving: number, writes: number): number {
   if (kind === 'cache') return arriving * (1 - READ_SHARE * CACHE_HIT_RATE);
-  if (kind === 'cdn') return arriving * (1 - CDN_HIT_RATE);
+  if (kind === 'cdn') return arriving * (1 - READ_SHARE * CDN_HIT_RATE);
   // A database passes on only its changes (to a replica, a relay…).
   if (DATABASES.has(kind))
     return (arriving - writes) * (1 - READ_SHARE) + writes;
@@ -411,6 +499,7 @@ function share(
   sent: number,
   targets: string[],
   scenario: Scenario,
+  actionsOnly = false,
 ): Map<string, Share> {
   const result = new Map<string, Share>();
   const kindOf = (id: string) => design.getNode(id).kind;
@@ -452,7 +541,7 @@ function share(
       continue;
     }
     let requests = sent / sameKind(kind);
-    if (MESSAGING.has(kind) && !MESSAGING.has(node.kind)) {
+    if (MESSAGING.has(kind) && !actionsOnly) {
       requests *= 1 - READ_SHARE;
     } else if (DATA_PATH.has(kind) && !DATA_PATH.has(node.kind)) {
       // Entering the database path: each request makes its queries here,
@@ -517,17 +606,30 @@ function forwardOrder(
   return { order: finished.reverse(), loops };
 }
 
-function reachable(
-  start: string,
-  forward: (from: string) => string[],
+const reachable = (start: string, next: (from: string) => string[]) =>
+  reachableFrom([start], next);
+
+/** Everything `next` leads to from the starts, one step or more. */
+export function reachableFrom(
+  starts: Iterable<string>,
+  next: (from: string) => string[],
 ): Set<string> {
   const seen = new Set<string>();
-  const stack = [...forward(start)];
+  const stack = [...starts].flatMap(next);
   while (stack.length > 0) {
     const id = stack.pop()!;
     if (seen.has(id)) continue;
     seen.add(id);
-    stack.push(...forward(id));
+    stack.push(...next(id));
   }
   return seen;
+}
+
+/** Every component a client's cables lead to, whatever is down or busy. */
+export function reachedAlongCables(design: Design): Set<string> {
+  const clients = design.nodes.filter((node) => node.kind === 'client');
+  return reachableFrom(
+    clients.map((client) => client.id),
+    (id) => design.callees(id),
+  );
 }

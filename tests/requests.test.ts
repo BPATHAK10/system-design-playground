@@ -23,7 +23,6 @@ function worldOf(design: Design, down: string[] = []): TripWorld {
     routes: requestRoutes(design),
     live: requestRoutes(design, gone),
     load: computeLoad(design, { ...AVERAGE_DAY, down: gone }),
-    down: gone,
   };
 }
 
@@ -139,6 +138,43 @@ test('writes go to the primary database and reads to its replica', () => {
     assert.deepEqual(reached(sequence(READ, pick)), [id('replica')]);
     assert.deepEqual(reached(sequence(WRITE, pick)), [id('primary')]);
   }
+});
+
+test('a queue that is down fails the request that hands it work', () => {
+  const { design, id } = board(
+    { users: 'client', app: 'app-server', q: 'queue', w: 'worker' },
+    ['users>app', 'app>q', 'q>w'],
+  );
+  const trip = planTrip(
+    worldOf(design, [id('q')]),
+    id('users'),
+    sequence(WRITE),
+  );
+  assert.equal(trip.answered, false);
+  assert.deepEqual(trip.legs.at(-1), {
+    type: 'drop',
+    at: id('q'),
+    why: 'down',
+  });
+});
+
+test('a write goes through a cache in front of the database to reach it', () => {
+  const { design, id } = board(
+    { users: 'client', app: 'app-server', cache: 'cache', db: 'sql-database' },
+    ['users>app', 'app>cache', 'cache>db'],
+  );
+  const trip = planTrip(worldOf(design), id('users'), sequence(WRITE));
+  assert.ok(hops(design, trip).includes('cache>sql-database'));
+});
+
+test('a CDN never answers a write', () => {
+  const { design, id } = board(
+    { users: 'client', cdn: 'cdn', app: 'app-server' },
+    ['users>cdn', 'cdn>app'],
+  );
+  const trip = planTrip(worldOf(design), id('users'), sequence(WRITE, 0));
+  assert.equal(trip.answeredAt, null);
+  assert.ok(hops(design, trip).includes('cdn>app-server'));
 });
 
 test('a part that is down drops every request that reaches it', () => {

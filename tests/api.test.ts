@@ -402,6 +402,61 @@ test('an account can hold only so much', async () => {
   assert.equal(Object.keys(json.items).length, 11);
 });
 
+test('the limit counts bytes, so emoji take their real room', async () => {
+  const { as } = await signUp('emoji@example.com');
+  // 200,000 emoji: 800 KB as bytes, though only 400,000 characters.
+  const emoji = '😀'.repeat(200_000);
+  let status = 200;
+  let stored = 0;
+  for (let i = 0; i < 20 && status === 200; i++) {
+    const items = { [`board:${i}`]: { value: emoji, updatedAt: i + 1 } };
+    status = (await as('/api/sync', { items })).status;
+    if (status === 200) stored++;
+  }
+  assert.equal(status, 413);
+  // 12 × 800 KB fit in 10 MB; counted as characters, 25 would.
+  assert.equal(stored, 12);
+});
+
+test('deleted items stop counting toward the limit', async () => {
+  const { as } = await signUp('tidy@example.com');
+  const big = 'x'.repeat(900_000);
+  const put = async (key: string, value: unknown, updatedAt: number) =>
+    (await as('/api/sync', { items: { [key]: { value, updatedAt } } })).status;
+  let kept = 0;
+  while ((await put(`board:${kept}`, big, 1)) === 200) kept++;
+  assert.equal(kept, 11);
+  // Full: delete them all, and there's room again.
+  for (let i = 0; i < kept; i++)
+    assert.equal(await put(`board:${i}`, null, 2), 200);
+  assert.equal(await put('more', big, 3), 200);
+});
+
+test('a change dated far in the future is left out', async () => {
+  const { as } = await signUp('clock@example.com');
+  const future = Date.now() + 7 * 86_400_000;
+  const synced = await as('/api/sync', {
+    items: { 'notes:a': { value: 'from a wrong clock', updatedAt: future } },
+  });
+  assert.equal(synced.status, 200);
+  assert.equal(synced.json.items['notes:a'], undefined);
+});
+
+test('signing in again and again keeps only the newest sessions', async () => {
+  await signUp('often@example.com');
+  const sessions = [];
+  for (let i = 0; i < 22; i++) {
+    const as = browser();
+    await as('/api/login', {
+      email: 'often@example.com',
+      password: 'correct horse',
+    });
+    sessions.push(as);
+  }
+  assert.equal((await sessions[0]('/api/me')).status, 401);
+  assert.equal((await sessions[21]('/api/me')).status, 200);
+});
+
 test('a path with a backslash is refused', async () => {
   // Sent as it is: fetch would turn the backslashes into slashes first.
   const status = await new Promise<number>((done, fail) => {

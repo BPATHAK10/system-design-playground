@@ -35,6 +35,14 @@ test('a new account needs a real-looking email and 8 characters or more', () => 
   assert.match(accountProblem('ana@example.com', 'short')!, /8 characters/);
 });
 
+test('an email with control characters is refused', () => {
+  assert.match(
+    accountProblem('\x1b[2Ja@b.co', 'correct horse')!,
+    /doesn’t look right/,
+  );
+  assert.equal(accountProblem('ada@example.com', 'correct horse'), null);
+});
+
 test('failures count up to a limit, then wait out their window', () => {
   const attempts = new Attempts(2, 1000);
   attempts.failed(['a'], 0);

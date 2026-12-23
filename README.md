@@ -244,7 +244,8 @@ Deliberately simple, so every number can be explained:
 - Load balancers, gateways, shard routers, DNS and queues split requests
   evenly; everything else passes each request on to each kind of thing it
   calls, shared among copies of the same kind.
-- 80% of traffic is reads. A cache answers 90% of them, a CDN 95% of requests.
+- 80% of traffic is reads. A cache answers 90% of them, a CDN 95%; writes
+  always go on.
 - A cable between two databases makes the second a replica: writes go to the
   primary, reads to its replicas.
 - Only actions (20% of requests) go into a queue, stream, pub/sub or
@@ -302,9 +303,10 @@ The **Score** button (under the flow check) shows all three.
   nothing. Load balancers and gateways send traffic to the copies still
   working; something that needs a kind of component with no working copy left
   fails too, up to the users. A database that copies its changes to a standby
-  hands over to it. Behind a queue, users still get answers but the work
-  waits (_Delayed_). Monitoring going down stops nobody. **Restore** brings it
-  back; opening another board brings everything back.
+  hands over to it. A component standing for several copies loses one copy:
+  the rest carry its traffic. Behind a queue, users still get answers but the
+  work waits (_Delayed_). Monitoring going down stops nobody. **Restore**
+  brings it back; opening another board brings everything back.
 - **Spike** (beside Worst day) multiplies the traffic by 10, on either day.
 - **Compare** (at the bottom of the score) saves the board's numbers as A or
   B and shows them side by side, with the better one ticked on each row.
@@ -454,8 +456,8 @@ to the server's `backups/`, and restore it there.
 
 ### On a small server
 
-- Each container has a memory cap in `compose.yaml` (web 32 MB, api 128 MB,
-  tunnel 128 MB) and Node's heap is held to 48 MB. Their logs are capped at
+- Each container has a memory cap in `compose.yaml` (web 32 MB, api 160 MB,
+  tunnel 128 MB) and Node's heap is held to 96 MB. Their logs are capped at
   3 MB each.
 - The images are small: nginx's slim build with the site, and Node with its
   package managers removed.
@@ -507,8 +509,10 @@ an Access application as in step 4.
   signed-in Access email is `OWNER_EMAIL`; everyone else sees the Library
   without them.
 - **The containers** can't change their own files, run without root, without
-  Linux capabilities and with a process limit; the build runs no package
-  install scripts, and `.env` is readable by you alone.
+  Linux capabilities and with a process limit, on separate networks (the
+  tunnel never reaches the API); the tunnel's token reaches it as a file,
+  not an environment variable; the build runs no package install scripts,
+  and `.env` and backups are readable by you alone.
 - **Keep it updated:** `make update` monthly (newer nginx, Node and tunnel),
   and `npm audit` when you change dependencies.
 - The lessons are João Geraldes's work: ask him for a license before

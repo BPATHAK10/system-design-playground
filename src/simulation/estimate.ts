@@ -1,7 +1,12 @@
 import { findKind } from '../content/components.ts';
 import { copiesOf, type Design } from '../model/design.ts';
 import { COSTS, HOURS_PER_MONTH } from './cost.ts';
-import { formatDollars, formatMs, formatNumber } from './format.ts';
+import {
+  formatDollars,
+  formatMs,
+  formatNumber,
+  formatPercent,
+} from './format.ts';
 import {
   NETWORK_MS,
   P50_FACTOR,
@@ -42,14 +47,24 @@ export type Question =
     });
 
 const NOTHING = 'nothing';
-const percent = (share: number) => `${Math.round(share * 100)}%`;
 
 /** Reads a typed number: "1,000", "$15.18", "83%", "8.3 ms", "1.2k", "1m". */
 export function parseGuess(text: string): number | null {
-  const cleaned = text.toLowerCase().replace(/[\s,$%]|ms/g, '');
-  const match = /^(-?\d*\.?\d+)([km]?)$/.exec(cleaned);
+  const cleaned = text
+    .toLowerCase()
+    .replace(/thousand/g, 'k')
+    .replace(/million/g, 'm')
+    .replace(/billion/g, 'b')
+    .replace(/[\s$%]|ms/g, '');
+  // Commas group thousands ("1,000"); one before a single digit or two is
+  // a decimal point written the European way ("0,5").
+  const decimal = /^-?\d+,\d{1,2}[kmb]?$/.test(cleaned);
+  const number = decimal
+    ? cleaned.replace(',', '.')
+    : cleaned.replace(/,/g, '');
+  const match = /^(-?(?:\d+\.?\d*|\.\d+))([kmb]?)$/.exec(number);
   if (!match) return null;
-  const scale = { '': 1, k: 1_000, m: 1_000_000 }[match[2]]!;
+  const scale = { '': 1, k: 1_000, m: 1_000_000, b: 1_000_000_000 }[match[2]]!;
   return Number(match[1]) * scale;
 }
 
@@ -121,7 +136,7 @@ export function estimateQuestions(
       working: [
         `${nameOf(busiest)} gets ${formatNumber(arriving)} requests a second.`,
         `÷ its capacity of ${formatNumber(capacity)} a second${each} = ${formatNumber(ratio * 100)}%.`,
-        `Copies behind a load balancer share traffic evenly; a cache in front answers ${percent(READ_SHARE * CACHE_HIT_RATE)} of requests (${percent(READ_SHARE)} are reads, ${percent(CACHE_HIT_RATE)} of those hit); only actions (${percent(1 - READ_SHARE)}) reach a queue; on the worst day each request makes ${WORST_DAY.queriesPerRequest} database queries.`,
+        `Copies behind a load balancer share traffic evenly; a cache in front answers ${formatPercent(READ_SHARE * CACHE_HIT_RATE)} of requests (${formatPercent(READ_SHARE)} are reads, ${formatPercent(CACHE_HIT_RATE)} of those hit); only actions (${formatPercent(1 - READ_SHARE)}) reach a queue; on the worst day each request makes ${WORST_DAY.queriesPerRequest} database queries.`,
       ],
     });
   }

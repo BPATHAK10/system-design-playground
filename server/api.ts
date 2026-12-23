@@ -20,11 +20,23 @@ const MAX_BODY_BYTES = 2_000_000;
 // and nobody can fill the server's disk or memory.
 const ACCOUNT_BYTES = 10_000_000;
 const ACCOUNT_ITEMS = 5_000;
+// A deletion is kept a while so it reaches every device, then forgotten.
+const DELETIONS_KEPT_MS = 90 * 86_400_000;
+// A device whose clock runs ahead mustn't pin an item above later edits.
+const CLOCK_SKEW_MS = 86_400_000;
+// Signing in again and again doesn't pile up sessions.
+const SESSIONS_PER_ACCOUNT = 20;
 const SESSION_DAYS = 30;
 const COOKIE = 'sdp_session';
 
 class TooLarge extends Error {}
-class AccountFull extends Error {}
+class AccountFull extends Error {
+  readonly reason: string;
+  constructor(reason: string) {
+    super(reason);
+    this.reason = reason;
+  }
+}
 
 async function readBody(req: IncomingMessage): Promise<string> {
   let size = 0;
@@ -143,8 +155,21 @@ export function createApi(file: string, options: ApiOptions = {}) {
     'SELECT user_id FROM sessions WHERE token_hash = ? AND expires_at > ?',
   );
   const dropSession = db.prepare('DELETE FROM sessions WHERE token_hash = ?');
-  // Sessions that ran out are only taking up room.
-  db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
+  // Sessions that ran out and long-spread deletions only take up room.
+  const tidyUp = () => {
+    db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(Date.now());
+    db.prepare(
+      "DELETE FROM user_items WHERE value = 'null' AND updated_at < ?",
+    ).run(Date.now() - DELETIONS_KEPT_MS);
+  };
+  tidyUp();
+  const tidying = setInterval(tidyUp, 3_600_000);
+  tidying.unref();
+  const trimSessions = db.prepare(
+    `DELETE FROM sessions WHERE user_id = ? AND token_hash NOT IN (
+       SELECT token_hash FROM sessions WHERE user_id = ?
+       ORDER BY expires_at DESC LIMIT ?)`,
+  );
   const dropOtherSessions = db.prepare(
     'DELETE FROM sessions WHERE user_id = ? AND token_hash != ?',
   );
@@ -163,8 +188,10 @@ export function createApi(file: string, options: ApiOptions = {}) {
 
   type User = { id: number; email: string; password: string; recovery: string };
 
+  // Bytes, not characters: an emoji is four. Deletions don't count.
   const usage = db.prepare(
-    'SELECT COUNT(*) AS items, COALESCE(SUM(LENGTH(value)), 0) AS bytes FROM user_items WHERE user_id = ?',
+    `SELECT COUNT(*) AS items, COALESCE(SUM(LENGTH(CAST(value AS BLOB))), 0) AS bytes
+     FROM user_items WHERE user_id = ? AND value != 'null'`,
   );
 
   /**
@@ -196,6 +223,29 @@ export function createApi(file: string, options: ApiOptions = {}) {
     }
   }
 
+  // Whole accounts are answered one at a time: several big ones at once
+  // would run the API out of memory.
+  let answering: Promise<void> = Promise.resolve();
+  function sendAccount(res: ServerResponse, userId: number): Promise<void> {
+    const turn = answering.then(
+      () =>
+        new Promise<void>((done) => {
+          // As bytes, outside the JavaScript heap, while it's sent.
+          const body = Buffer.from(storedJson(userId));
+          res.writeHead(200, {
+            'content-type': 'application/json; charset=utf-8',
+            'cache-control': 'no-store',
+            'content-length': String(body.length),
+          });
+          res.end(body, () => done());
+          res.on('close', () => done());
+        }),
+    );
+    // A failure here is this request's; the next ones still get their turn.
+    answering = turn.catch(() => {});
+    return turn;
+  }
+
   /** Keeps what's newer; refuses the lot if the account would be too full. */
   function sync(userId: number, incoming: StoredItems): void {
     inTransaction(() => {
@@ -206,8 +256,15 @@ export function createApi(file: string, options: ApiOptions = {}) {
         items: number;
         bytes: number;
       };
-      if (items > ACCOUNT_ITEMS || bytes > ACCOUNT_BYTES) {
-        throw new AccountFull();
+      if (bytes > ACCOUNT_BYTES) {
+        throw new AccountFull(
+          'Your account is full (10 MB). Delete some designs or sketches.',
+        );
+      }
+      if (items > ACCOUNT_ITEMS) {
+        throw new AccountFull(
+          'Your account holds as many things as it can (5,000). Delete some designs or notes.',
+        );
       }
     });
   }
@@ -215,6 +272,9 @@ export function createApi(file: string, options: ApiOptions = {}) {
   /** The owner's first sign-in takes the items kept before accounts. */
   function claimOldItems(user: User): void {
     if (user.email !== ownerEmail) return;
+    // In production only Access can prove who signs up; without it, anyone
+    // could make the owner's account first and take these.
+    if (!options.access && process.env.NODE_ENV === 'production') return;
     inTransaction(() => {
       for (const row of unclaimed.all() as {
         key: string;
@@ -234,6 +294,7 @@ export function createApi(file: string, options: ApiOptions = {}) {
       userId,
       Date.now() + SESSION_DAYS * 86_400_000,
     );
+    trimSessions.run(userId, userId, SESSIONS_PER_ACCOUNT);
     return { token, cookie: cookieFor(req, token, SESSION_DAYS * 86_400) };
   }
 
@@ -329,7 +390,7 @@ export function createApi(file: string, options: ApiOptions = {}) {
       }
       if (req.method === 'GET' && path === '/api/data') {
         if (!user) return send(res, 401, { error: 'Not signed in.' });
-        return sendJson(res, 200, storedJson(user.id));
+        return await sendAccount(res, user.id);
       }
       if (req.method !== 'POST') return send(res, 404, { error: 'Not found.' });
       if (!sameSite(req))
@@ -351,16 +412,18 @@ export function createApi(file: string, options: ApiOptions = {}) {
         if (!user) return send(res, 401, { error: 'Not signed in.' });
         const items = readItems(body.items);
         if (!items) return send(res, 400, { error: 'Malformed items.' });
+        // Changes dated far in the future are left out (a wrong clock).
+        const latest = Date.now() + CLOCK_SKEW_MS;
+        for (const [key, { updatedAt }] of Object.entries(items)) {
+          if (updatedAt > latest) delete items[key];
+        }
         try {
           sync(user.id, items);
         } catch (error) {
           if (!(error instanceof AccountFull)) throw error;
-          return send(res, 413, {
-            error:
-              'Your account is full (10 MB). Delete some designs or sketches.',
-          });
+          return send(res, 413, { error: error.reason });
         }
-        return sendJson(res, 200, storedJson(user.id));
+        return await sendAccount(res, user.id);
       }
 
       if (path === '/api/signup') {
@@ -491,5 +554,11 @@ export function createApi(file: string, options: ApiOptions = {}) {
     }
   }
 
-  return { handle, close: () => db.close() };
+  return {
+    handle,
+    close: () => {
+      clearInterval(tidying);
+      db.close();
+    },
+  };
 }

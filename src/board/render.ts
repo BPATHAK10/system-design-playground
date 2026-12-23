@@ -691,7 +691,7 @@ function drawNode(
 
   // Load speaks in words too, so it never relies on colour alone.
   const [caption, captionColor] = state.down
-    ? ['Down', LOAD_OVER]
+    ? [copiesOf(node) > 1 ? '1 copy down' : 'Down', LOAD_OVER]
     : overloaded
       ? ['Too busy', LOAD_OVER]
       : busy

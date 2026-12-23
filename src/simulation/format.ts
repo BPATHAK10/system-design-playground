@@ -36,3 +36,6 @@ export function formatAge(ms: number): string {
   const days = Math.floor(hours / 24);
   return days === 1 ? 'yesterday' : `${days} days ago`;
 }
+
+/** "83%": a share, as a whole percentage. */
+export const formatPercent = (share: number) => `${Math.round(share * 100)}%`;

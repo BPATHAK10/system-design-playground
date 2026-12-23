@@ -25,6 +25,20 @@ test('a database calling a server is flagged', () => {
   assert.equal(adviseConnection('sql-database', 'app-server')?.flip, true);
 });
 
+test('well-known patterns the lessons teach are not flagged', () => {
+  // An email or a push notification reaches users.
+  assert.equal(adviseConnection('external-service', 'client'), undefined);
+  assert.equal(adviseConnection('notification-service', 'client'), undefined);
+  assert.equal(adviseConnection('websocket-gateway', 'client'), undefined);
+  // Uploads straight to storage with a pre-signed URL.
+  assert.equal(adviseConnection('client', 'object-storage'), undefined);
+  // A database's changes feed a relay (the outbox pattern).
+  assert.equal(adviseConnection('sql-database', 'worker'), undefined);
+  // The mistakes around them still are.
+  assert.ok(adviseConnection('client', 'sql-database'));
+  assert.ok(adviseConnection('sql-database', 'app-server'));
+});
+
 test('every pair of components can be looked up without error', () => {
   for (const a of COMPONENT_KINDS) {
     for (const b of COMPONENT_KINDS) adviseConnection(a.id, b.id);

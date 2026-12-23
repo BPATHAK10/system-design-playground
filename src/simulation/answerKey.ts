@@ -1,8 +1,15 @@
 import { findKind, isKnownKind } from '../content/components.ts';
-import type { Design } from '../model/design.ts';
+import { copiesOf, type Design } from '../model/design.ts';
 import { judge, parseGuess, type Verdict } from './estimate.ts';
 import { formatNumber } from './format.ts';
-import { AVERAGE_DAY, WORST_DAY, computeLoad, describeUsers } from './load.ts';
+import {
+  AVERAGE_DAY,
+  computeLoad,
+  describeUsers,
+  reachableFrom,
+  reachedAlongCables,
+  WORST_DAY,
+} from './load.ts';
 import { reachedByTraffic, withoutCopy } from './score.ts';
 
 /** Where in its reading a rule comes from, word for word. */
@@ -67,6 +74,35 @@ export const ON_THE_BOARD = new Set([
 ]);
 
 /** What's wrong with a rule's shape, if anything (for files and the editor). */
+/**
+ * An answer key read from a file, or null if it isn't one: a key whose
+ * rules are malformed (a copied page gone wrong) is left out rather than
+ * crashing the check.
+ */
+export function asAnswerKey(value: unknown): AnswerKey | null {
+  const key = value as AnswerKey | null;
+  if (typeof key !== 'object' || key === null || !Array.isArray(key.rules)) {
+    return null;
+  }
+  const sound = key.rules.every(
+    (rule) =>
+      typeof rule === 'object' &&
+      rule !== null &&
+      RULE_TYPES.includes(rule.type) &&
+      ruleProblems(rule).length === 0,
+  );
+  return sound ? key : null;
+}
+
+const RULE_TYPES: string[] = [
+  'component',
+  'path',
+  'redundant',
+  'traffic',
+  'estimate',
+  'choice',
+];
+
 export function ruleProblems(rule: Rule): string[] {
   const problems: string[] = [];
   if (!rule.id || !rule.says?.trim()) problems.push('needs an id and says');
@@ -93,27 +129,10 @@ export function ruleProblems(rule: Rule): string[] {
 const labelOf = (kind: string) => findKind(kind).label;
 
 /** Every component reachable from a node, following cables from → to. */
-function reachableFrom(design: Design, start: string[]): Set<string> {
-  const seen = new Set<string>();
-  const stack = [...start];
-  while (stack.length > 0) {
-    const id = stack.pop()!;
-    for (const { from, to } of design.cables) {
-      if (from.nodeId !== id || seen.has(to.nodeId)) continue;
-      seen.add(to.nodeId);
-      stack.push(to.nodeId);
-    }
-  }
-  return seen;
-}
 
 /** Components of a kind that traffic from a client reaches. */
 function reachedOfKind(design: Design, kind: string): string[] {
-  const clients = design.nodes.filter((node) => node.kind === 'client');
-  const reached = reachableFrom(
-    design,
-    clients.map((node) => node.id),
-  );
+  const reached = reachedAlongCables(design);
   return design.nodes
     .filter((node) => node.kind === kind && reached.has(node.id))
     .map((node) => node.id);
@@ -125,7 +144,7 @@ function chain(design: Design, kinds: string[]): string[] | null {
     design.nodes.filter((node) => node.kind === kind).map((node) => node.id);
   function from(id: string, rest: string[]): string[] | null {
     if (rest.length === 0) return [id];
-    const reached = reachableFrom(design, [id]);
+    const reached = reachableFrom([id], (node) => design.callees(node));
     for (const next of ofKind(rest[0])) {
       if (!reached.has(next)) continue;
       const tail = from(next, rest.slice(1));
@@ -153,10 +172,15 @@ export function checkRule(design: Design, rule: Rule, typed = ''): RuleResult {
       const min = rule.min ?? 1;
       const found = reachedOfKind(design, rule.kind);
       const label = labelOf(rule.kind);
-      if (found.length >= min) {
-        return result('right', `Found ${found.length} × ${label}.`, found);
+      // A part standing for several copies counts as that many.
+      const count = found.reduce(
+        (sum, id) => sum + copiesOf(design.getNode(id)),
+        0,
+      );
+      if (count >= min) {
+        return result('right', `Found ${count} × ${label}.`, found);
       }
-      const have = found.length === 0 ? 'No' : `Only ${found.length} ×`;
+      const have = count === 0 ? 'No' : `Only ${count} ×`;
       const need = min > 1 ? `; it needs ${min}` : '';
       return result('wrong', `${have} ${label} that traffic reaches${need}.`);
     }

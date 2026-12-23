@@ -171,3 +171,15 @@ test('copies beyond what the worst day needs, plus a spare, cost points', () => 
   assert.equal(score, 8);
   assert.match(deductions[0].reason, /5 × App Server/);
 });
+
+test('there is no score while nothing answers the users', () => {
+  const watched = scoreOf({ users: 'client', m: 'metrics', a: 'alerting' }, [
+    'users>m',
+    'm>a',
+  ]);
+  assert.equal(watched, null);
+  const passed = scoreOf({ users: 'client', lb: 'load-balancer' }, [
+    'users>lb',
+  ]);
+  assert.equal(passed, null);
+});

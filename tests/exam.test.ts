@@ -141,7 +141,9 @@ test('a sensible design clears the World 1 boss at its stated traffic', async ()
       'metrics>alerts',
     ],
   );
-  design.setCopies(id('app'), 5);
+  design.setCopies(id('app'), 15);
+  // A CDN spares reads, not writes: at millions of users they need copies.
+  design.setCopies(id('db'), 2);
   const typed = new Map([
     ['writes', '400'],
     ['reads', '40000'],

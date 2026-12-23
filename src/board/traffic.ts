@@ -98,7 +98,7 @@ export class TrafficRun {
 
   advance(seconds: number, world: TrafficWorld): void {
     const { design } = world;
-    const exists = (id: string) => design.nodes.some((node) => node.id === id);
+    const exists = (id: string) => design.hasNode(id);
     // A part was removed: the requests that needed it are gone too.
     this.tokens = this.tokens.filter((token) =>
       token.trip.legs.every((leg) => legNodes(leg).every(exists)),
